@@ -119,6 +119,8 @@ public class ImmersiveScreenScreen extends Screen {
     /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
     private boolean localPaused = false;
     private IVideoPlayer pausedPlayer;
+    /** Screen whose local decoder we paused, so leaving the viewing area can clear it even after closing the UI. */
+    private static ClientVideoScreen localPausedScreen;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -144,6 +146,10 @@ public class ImmersiveScreenScreen extends Screen {
     protected void init() {
         ClientState.setActiveScreen(this);
         vrScreenHidden = ClientConfig.get().vrScreenHidden;
+        ClientVideoScreen current = target.getScreen();
+        IVideoPlayer player = current != null ? current.player : null;
+        localPaused = player != null && player.isPaused();
+        pausedPlayer = localPaused ? player : null;
         VrBridge.enter();
         if (minecraft != null && minecraft.player != null) {
             ClientState.setWatching(minecraft.player.getUUID(), true);
@@ -216,6 +222,9 @@ public class ImmersiveScreenScreen extends Screen {
     public void closeViewer(boolean screenRemoved) {
         if (closing) return;
         closing = true;
+        // Leaving the viewing area (or the screen being removed) clears the local pause;
+        // closing the UI with ESC keeps the local pause state in place.
+        if (screenRemoved && localPaused) setLocalPaused(false);
         finishCleanup();
         if (screenRemoved && minecraft != null && minecraft.player != null) {
             minecraft.player.displayClientMessage(Component.translatable("message.videoplayer_immersiveviewing.screen_removed").withStyle(ChatFormatting.YELLOW), true);
@@ -236,15 +245,18 @@ public class ImmersiveScreenScreen extends Screen {
             try {
                 player.pause(true);
                 pausedPlayer = player;
+                localPausedScreen = playback;
                 localPaused = true;
             } catch (Throwable ignored) {
                 localPaused = false;
                 pausedPlayer = null;
+                localPausedScreen = null;
             }
             return;
         }
         pausedPlayer = null;
         localPaused = false;
+        if (localPausedScreen == playback || playback == null) localPausedScreen = null;
         if (player == null) return;
         // Always resume this client's decoder, even when the progress resync below fails.
         try {
@@ -262,8 +274,33 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
+    /** Clears a local pause once the player leaves the viewing area or the screen disappears. */
+    static void tickLocalPause(Minecraft mc) {
+        ClientVideoScreen paused = localPausedScreen;
+        if (paused == null) return;
+        IVideoPlayer player = paused.player;
+        if (player == null || !player.isPaused()) {
+            localPausedScreen = null;
+            return;
+        }
+        if (mc.screen instanceof ImmersiveScreenScreen) return;
+        boolean stillActive = mc.player != null && paused.area != null
+                && paused.area.inBounds(mc.player.position())
+                && VideoPlayerClient.screens.contains(paused)
+                && !(paused.area instanceof ClientVideoArea ca && ca.removed);
+        if (stillActive) return;
+        try {
+            player.pause(false);
+        } catch (Throwable ignored) {
+        }
+        localPausedScreen = null;
+    }
+
+    static void clearLocalPause() {
+        localPausedScreen = null;
+    }
+
     private void finishCleanup() {
-        if (localPaused) setLocalPaused(false);
         observingHold = false;
         VrBridge.exit();
         AudioExclusive.restore();

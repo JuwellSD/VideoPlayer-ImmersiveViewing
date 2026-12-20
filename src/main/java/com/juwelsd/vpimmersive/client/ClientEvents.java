@@ -246,12 +246,14 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientState.clearAll();
+        ImmersiveScreenScreen.clearLocalPause();
         AudioExclusive.restore();
     }
 
     @SubscribeEvent
     public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        ImmersiveScreenScreen.tickLocalPause(mc);
         ImmersiveScreenScreen active = ClientState.activeScreen();
         if (active != null && mc.screen != active) {
             active.closeViewer(false);
