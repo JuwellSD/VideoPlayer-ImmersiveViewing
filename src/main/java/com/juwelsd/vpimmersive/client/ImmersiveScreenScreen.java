@@ -528,7 +528,10 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Lock hint sits directly on the bottom-bar background, below every other UI element.
         if (globalLocked && seekable) {
-            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint"), timeX, py + 10, ACCENT, true);
+            String hint = Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString();
+            int maxHintW = Math.max(20, width - px - 8);
+            if (font.width(hint) > maxHintW) hint = font.plainSubstrByWidth(hint, maxHintW);
+            g.drawString(font, hint, px, py + 8, ACCENT, true);
             g.flush();
         }
 
