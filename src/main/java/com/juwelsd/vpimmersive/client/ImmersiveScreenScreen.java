@@ -430,14 +430,16 @@ public class ImmersiveScreenScreen extends Screen {
         }
 
         // ---- mouse activity / cursor hiding
-        if (mouseX != lastMouseX || mouseY != lastMouseY) {
-            lastMouseX = mouseX;
-            lastMouseY = mouseY;
+        // Ignore 1-px jitter so a resting mouse cannot keep the toolbar visible forever.
+        boolean moved = Math.abs(mouseX - lastMouseX) >= 2 || Math.abs(mouseY - lastMouseY) >= 2;
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+        if (moved) {
             lastMouseMoveNanos = now;
         }
         boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
-        boolean recentlyMoved = now - lastMouseMoveNanos < 2_000_000_000L;
+        boolean recentlyMoved = now - lastMouseMoveNanos < 1_500_000_000L;
         boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || recentlyMoved);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
