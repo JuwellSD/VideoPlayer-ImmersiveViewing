@@ -18,6 +18,8 @@ public final class ClientConfig {
     public boolean audioExclusive = false;
     /** keys: server|dim|area|screen -> "stretch" / "auto" */
     public Map<String, String> fit = new LinkedHashMap<>();
+    /** keys: server|dim|area|screen -> "2d" / "3d" (local-only video type override) */
+    public Map<String, String> stereo = new LinkedHashMap<>();
 
     // ---- VR floating screen preferences
     public boolean vrFollow = true;
@@ -44,6 +46,7 @@ public final class ClientConfig {
                 ClientConfig c = GSON.fromJson(Files.readString(p), ClientConfig.class);
                 if (c != null) {
                     if (c.fit == null) c.fit = new LinkedHashMap<>();
+                    if (c.stereo == null) c.stereo = new LinkedHashMap<>();
                     return c;
                 }
             }
@@ -78,5 +81,27 @@ public final class ClientConfig {
     public void setFit(String key, boolean stretch) {
         fit.put(key, stretch ? "stretch" : "auto");
         save();
+    }
+
+    public void clearFit(String key) {
+        if (fit.remove(key) != null) save();
+    }
+
+    /** Returns local 2D/3D override (true = 3D, false = 2D) or null to follow the screen setting. */
+    public Boolean stereoOverride(String key) {
+        String v = stereo.get(key);
+        if ("3d".equals(v)) return Boolean.TRUE;
+        if ("2d".equals(v)) return Boolean.FALSE;
+        return null;
+    }
+
+    /** Pass null to follow the global screen setting. */
+    public void setStereoOverride(String key, Boolean stereo3d) {
+        if (stereo3d == null) {
+            if (stereo.remove(key) != null) save();
+        } else {
+            stereo.put(key, stereo3d ? "3d" : "2d");
+            save();
+        }
     }
 }

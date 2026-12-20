@@ -80,5 +80,10 @@
   "gui.videoplayer_immersiveviewing.vr.hide_arm": "腕のUIを隠す",
   "gui.videoplayer_immersiveviewing.vr.show_arm": "腕のUIを表示",
   "gui.videoplayer_immersiveviewing.vr.hide_screen": "フローティング画面を隠す",
-  "gui.videoplayer_immersiveviewing.vr.show_screen": "フローティング画面を表示"
+  "gui.videoplayer_immersiveviewing.vr.show_screen": "フローティング画面を表示",
+  "gui.videoplayer_immersiveviewing.menu.local": "ローカル（自分のみ）",
+  "gui.videoplayer_immersiveviewing.menu.global": "グローバル（サーバーに影響）",
+  "gui.videoplayer_immersiveviewing.menu.follow_global": "グローバルに従う",
+  "gui.videoplayer_immersiveviewing.vr.reset_angle": "角度をリセット",
+  "gui.videoplayer_immersiveviewing.vr.upright": "画面を正す"
 }

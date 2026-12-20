@@ -59,6 +59,7 @@ public class ImmersiveScreenScreen extends Screen {
     private static final int ACCENT = 0xFFFFCC55;
     private static final int LOCKED = 0xFF55606E;
     private static final int TRACK = 0xFF2A3345;
+    private static final int MENU_TITLE = 0xFFE05A4A;
 
     // ---- danmaku settings (mirrors base VideoManagementScreen)
     private static final int[] DANMAKU_RANGE_OPTIONS = {25, 50, 75, 100};
@@ -95,6 +96,7 @@ public class ImmersiveScreenScreen extends Screen {
     private String openMenu = null;
     private int popupX, popupY;
     private int[] popupBounds = null;
+    private final List<int[]> popupRows = new ArrayList<>();
 
     // modal panels
     private boolean danmakuPanelOpen = false;
@@ -398,7 +400,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawVideo(GuiGraphics g) {
-        drawVideoInto(g, width, height, 0f, target.stereo3d ? 0.5f : 1f);
+        drawVideoInto(g, width, height, 0f, effectiveStereo() ? 0.5f : 1f);
     }
 
     private void drawVideoInto(GuiGraphics g, int w, int h, float u1, float u2) {
@@ -443,7 +445,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     boolean fitStretch() {
-        Boolean override = ClientConfig.get().fitOverride(ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name));
+        Boolean override = fitOverride();
         return override != null ? override : target.fill;
     }
 
@@ -669,25 +671,85 @@ public class ImmersiveScreenScreen extends Screen {
         if (items.isEmpty()) {
             openMenu = null;
             popupBounds = null;
+            popupRows.clear();
             return;
         }
-        int itemH = 18;
-        int w = Math.max(130, items.stream().mapToInt(i -> font.width(i.label()) + 18).max().orElse(130));
-        int h = items.size() * itemH + 6;
+        int w = 150;
+        int h = 6;
+        for (MenuItem item : items) {
+            h += item.height();
+            int need = switch (item.kind()) {
+                case MenuItem.OPTION -> 28 + font.width(item.label()) + 14;
+                case MenuItem.TITLE, MenuItem.SECTION -> 20 + font.width(item.label());
+                default -> 0;
+            };
+            w = Math.max(w, need);
+        }
         int x = Mth.clamp(popupX, 4, Math.max(4, width - w - 4));
         int y = Mth.clamp(popupY, TOP_BAR_H + 4, Math.max(TOP_BAR_H + 4, height - BOTTOM_BAR_H - h - 4));
         g.fill(x, y, x + w, y + h, 0xF0101520);
         g.renderOutline(x, y, w, h, PANEL_BORDER);
+        popupRows.clear();
+        int cy = y + 3;
         for (int i = 0; i < items.size(); i++) {
             MenuItem item = items.get(i);
-            int iy = y + 3 + i * itemH;
-            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= iy && mouseY < iy + itemH;
-            if (hover) g.fill(x + 1, iy, x + w - 1, iy + itemH, SELECTED_BG);
-            int color = item.disabled() ? LOCKED : (item.selected() ? ACCENT : TEXT);
-            g.drawString(font, item.label(), x + 8, iy + 5, color, true);
-            if (item.selected() && !item.disabled()) g.drawString(font, "*", x + w - 10, iy + 5, ACCENT, true);
+            int ih = item.height();
+            switch (item.kind()) {
+                case MenuItem.TITLE -> g.drawString(font, item.label(), x + 10, cy + 6, MENU_TITLE, true);
+                case MenuItem.SECTION -> g.drawString(font, item.label(), x + 10, cy + 4, TEXT, true);
+                case MenuItem.SPACER -> {}
+                default -> {
+                    boolean hover = mouseX >= x && mouseX < x + w && mouseY >= cy && mouseY < cy + ih;
+                    if (hover && !item.disabled()) g.fill(x + 1, cy, x + w - 1, cy + ih, SELECTED_BG);
+                    drawRadio(g, x + 10, cy + (ih - 10) / 2, item.selected(), item.disabled());
+                    int color = item.disabled() ? LOCKED : (item.selected() ? TEXT_DIM : TEXT);
+                    g.drawString(font, item.label(), x + 28, cy + 6, color, true);
+                    popupRows.add(new PopupRow(x + 1, cy, w - 2, ih, i, item.action()));
+                }
+            }
+            cy += ih;
         }
-        popupBounds = new int[]{x, y, w, h, itemH, items.size()};
+        popupBounds = new int[]{x, y, w, h, 0, items.size()};
+    }
+
+    private static void drawDisc(GuiGraphics g, int x, int y, int size, int color) {
+        if (size >= 10) {
+            g.fill(x + 3, y, x + 7, y + 1, color);
+            g.fill(x + 1, y + 1, x + 9, y + 2, color);
+            g.fill(x, y + 2, x + 10, y + 8, color);
+            g.fill(x + 1, y + 8, x + 9, y + 9, color);
+            g.fill(x + 3, y + 9, x + 7, y + 10, color);
+        } else {
+            g.fill(x + 1, y, x + 5, y + 1, color);
+            g.fill(x, y + 1, x + 6, y + 5, color);
+            g.fill(x + 1, y + 5, x + 5, y + 6, color);
+        }
+    }
+
+    private static void drawRadio(GuiGraphics g, int x, int y, boolean selected, boolean disabled) {
+        int ring = disabled ? LOCKED : (selected ? ACCENT : TEXT_DIM);
+        drawDisc(g, x, y, 10, ring);
+        if (selected) {
+            g.fill(x + 2, y + 5, x + 4, y + 7, 0xFF101520);
+            g.fill(x + 4, y + 7, x + 6, y + 9, 0xFF101520);
+            g.fill(x + 6, y + 5, x + 8, y + 7, 0xFF101520);
+            g.fill(x + 7, y + 3, x + 9, y + 5, 0xFF101520);
+        } else {
+            drawDisc(g, x + 2, y + 2, 6, 0xF2101520);
+        }
+    }
+
+    private boolean handlePopupClick(double mx, double my) {
+        if (openMenu == null || popupBounds == null) return false;
+        int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3];
+        if (!inside(mx, my, x, y, w, h)) return false;
+        for (PopupRow r : popupRows) {
+            if (inside(mx, my, r.x(), r.y(), r.w(), r.h())) {
+                onMenuClick(openMenu, r.index(), r.action());
+                return true;
+            }
+        }
+        return true;
     }
 
     private List<MenuItem> menuItems(String id) {
@@ -704,15 +766,28 @@ public class ImmersiveScreenScreen extends Screen {
                 }
             }
             case "quality" -> {
-                if (playback != null && isBili(playback)) {
-                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.local") + ": " + localBiliLabel()), false, false));
-                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.screen") + ": " + screenBiliLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
-                } else if (playback != null && isYouTube(playback)) {
-                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.local") + ": " + localYouTubeLabel()), false, false));
-                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.screen") + ": " + screenYouTubeLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
-                } else {
+                boolean bili = playback != null && isBili(playback);
+                boolean yt = playback != null && isYouTube(playback);
+                if (!bili && !yt) {
                     list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.quality"), false, true));
+                    break;
                 }
+                int[] opts = bili ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.options()
+                        : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.options();
+                int cur = bili
+                        ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.normalizeClient(VideoPlayerClient.config == null ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.DEFAULT_QN : VideoPlayerClient.config.bilibiliQuality)
+                        : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeClient(VideoPlayerClient.config == null ? com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO : VideoPlayerClient.config.youtubeQuality);
+                int followQ = followGlobalQuality(bili);
+                boolean followSelected = cur == followQ;
+                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.quality")));
+                for (int i = opts.length - 1; i >= 0; i--) {
+                    int q = opts[i];
+                    String label = qualityLabel(bili, q);
+                    list.add(MenuItem.option(Component.literal(label), !followSelected && q == cur, false, "quality:" + q));
+                }
+                String globalLabel = bili ? screenBiliLabel() : screenYouTubeLabel();
+                list.add(MenuItem.spacer());
+                list.add(MenuItem.option(Component.literal(tr("gui.videoplayer_immersiveviewing.menu.follow_global") + "：" + globalLabel), followSelected, false, "quality_follow"));
             }
             case "cc" -> {
                 ClientSubtitleController sub = playback != null ? playback.subtitles() : null;
@@ -735,9 +810,17 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
             }
             case "video_type" -> {
+                Boolean ov = stereoOverride();
                 boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.2d"), !target.stereo3d, dis));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.3d"), target.stereo3d, dis));
+                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.video_type")));
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.local")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.2d"), Boolean.FALSE.equals(ov), false, "local_2d"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.3d"), Boolean.TRUE.equals(ov), false, "local_3d"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.menu.follow_global"), ov == null, false, "local_follow"));
+                list.add(MenuItem.spacer());
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.global")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.2d"), target != null && !target.stereo3d, dis, "global_2d"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.3d"), target != null && target.stereo3d, dis, "global_3d"));
             }
             case "surface" -> {
                 boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
@@ -745,9 +828,18 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sphere"), target.surface == ScreenSurface.SPHERE_360, dis || !target.spherePreset));
             }
             case "fit" -> {
-                boolean stretch = fitStretch();
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), stretch, false));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !stretch, false));
+                Boolean ov = fitOverride();
+                boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
+                boolean screenStretch = target != null && target.fill;
+                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.fit")));
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.local")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), Boolean.TRUE.equals(ov), false, "local_stretch"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), Boolean.FALSE.equals(ov), false, "local_auto"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.menu.follow_global"), ov == null, false, "local_follow"));
+                list.add(MenuItem.spacer());
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.global")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), screenStretch, dis, "global_stretch"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !screenStretch, dis, "global_auto"));
             }
             case "vr_hide" -> {
                 list.add(new MenuItem(Component.translatable(armUiHidden
@@ -1274,14 +1366,10 @@ public class ImmersiveScreenScreen extends Screen {
 
         // popup menu (may be opened anywhere in the screen above the bar)
         if (openMenu != null && popupBounds != null) {
-            int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3], itemH = popupBounds[4], n = popupBounds[5];
-            if (inside(mx, my, x, y, w, h)) {
-                int idx = (int) ((my - y - 3) / itemH);
-                if (idx >= 0 && idx < n) onMenuClick(openMenu, idx);
-                return true;
-            }
+            if (handlePopupClick(mx, my)) return true;
             openMenu = null;
             popupBounds = null;
+            popupRows.clear();
         }
 
         // top bar
@@ -1529,7 +1617,7 @@ public class ImmersiveScreenScreen extends Screen {
         return bx;
     }
 
-    private void onMenuClick(String id, int idx) {
+    private void onMenuClick(String id, int idx, String action) {
         ClientVideoScreen playback = target.getScreen();
         if ("vr_hide".equals(id)) {
             if (idx == 0) {
@@ -1555,9 +1643,20 @@ public class ImmersiveScreenScreen extends Screen {
                 }
             }
             case "fit" -> {
-                ClientConfig.get().setFit(ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name), idx == 0);
                 openMenu = null;
                 popupBounds = null;
+                if (target == null || action == null) return;
+                switch (action) {
+                    case "local_stretch" -> ClientConfig.get().setFit(screenKey(), true);
+                    case "local_auto" -> ClientConfig.get().setFit(screenKey(), false);
+                    case "local_follow" -> ClientConfig.get().clearFit(screenKey());
+                    case "global_stretch" -> {
+                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, true);
+                    }
+                    case "global_auto" -> {
+                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, false);
+                    }
+                }
                 return;
             }
             case "manage" -> {
@@ -1575,9 +1674,17 @@ public class ImmersiveScreenScreen extends Screen {
             case "video_type" -> {
                 openMenu = null;
                 popupBounds = null;
-                if (!globalLocked && target != null && canScreen(VideoPermissionAction.UPDATE_SCREEN)) {
-                    boolean want3d = idx == 1;
-                    if (target.stereo3d != want3d) toggleStereo(target);
+                if (target == null || action == null) return;
+                switch (action) {
+                    case "local_2d" -> ClientConfig.get().setStereoOverride(screenKey(), false);
+                    case "local_3d" -> ClientConfig.get().setStereoOverride(screenKey(), true);
+                    case "local_follow" -> ClientConfig.get().setStereoOverride(screenKey(), null);
+                    case "global_2d" -> {
+                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenStereo(target, false);
+                    }
+                    case "global_3d" -> {
+                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenStereo(target, true);
+                    }
                 }
                 return;
             }
@@ -1593,8 +1700,26 @@ public class ImmersiveScreenScreen extends Screen {
             case "quality" -> {
                 openMenu = null;
                 popupBounds = null;
-                if (idx == 0) cycleLocalQuality();
-                else if (!globalLocked && target != null && canScreen(VideoPermissionAction.SET_METADATA)) cycleScreenQuality();
+                if (playback == null || action == null || VideoPlayerClient.config == null) return;
+                boolean bili = isBili(playback);
+                boolean yt = isYouTube(playback);
+                if (!bili && !yt) return;
+                int q;
+                if ("quality_follow".equals(action)) {
+                    q = followGlobalQuality(bili);
+                } else if (action.startsWith("quality:")) {
+                    try {
+                        q = Integer.parseInt(action.substring("quality:".length()));
+                    } catch (NumberFormatException e) {
+                        return;
+                    }
+                } else {
+                    return;
+                }
+                if (bili) VideoPlayerClient.config.bilibiliQuality = q;
+                else VideoPlayerClient.config.youtubeQuality = q;
+                VideoPlayerClient.saveConfig();
+                ClientPacketHandler.reloadQualityPlayback(playback);
                 return;
             }
             case "cc" -> {
@@ -1615,10 +1740,65 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ base actions
 
-    private void toggleStereo(ClientVideoScreen screen) {
+    private void setScreenStereo(ClientVideoScreen screen, boolean stereo3d) {
+        if (screen.stereo3d == stereo3d) return;
         VideoScreen cfg = displayConfigFrom(screen);
-        cfg.stereo3d = !screen.stereo3d;
+        cfg.stereo3d = stereo3d;
         sendDisplayConfig(screen, cfg);
+    }
+
+    private void setScreenFill(ClientVideoScreen screen, boolean stretch) {
+        if (screen.fill == stretch) return;
+        VideoScreen cfg = displayConfigFrom(screen);
+        cfg.fill = stretch;
+        sendDisplayConfig(screen, cfg);
+    }
+
+    private String screenKey() {
+        return ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name);
+    }
+
+    private Boolean stereoOverride() {
+        return target == null ? null : ClientConfig.get().stereoOverride(screenKey());
+    }
+
+    private Boolean fitOverride() {
+        return target == null ? null : ClientConfig.get().fitOverride(screenKey());
+    }
+
+    boolean effectiveStereo() {
+        if (target == null) return false;
+        Boolean ov = stereoOverride();
+        return ov != null ? ov : target.stereo3d;
+    }
+
+    private int followGlobalQuality(boolean bili) {
+        try {
+            if (bili) {
+                int lim = com.github.squi2rel.vp.provider.bilibili.BiliQuality.normalizeScreenLimit(
+                        target.metadata.getInt(ScreenMetadata.KEY_BILIBILI_QUALITY, com.github.squi2rel.vp.provider.bilibili.BiliQuality.UNLIMITED));
+                return lim == com.github.squi2rel.vp.provider.bilibili.BiliQuality.UNLIMITED
+                        ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.DEFAULT_QN : lim;
+            }
+            int lim = com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeScreenLimit(
+                    target.metadata.getInt(ScreenMetadata.KEY_YOUTUBE_QUALITY, com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO));
+            return lim == com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO
+                    ? com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO : lim;
+        } catch (Throwable ignored) {
+            return bili ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.DEFAULT_QN
+                    : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO;
+        }
+    }
+
+    private static String qualityLabel(boolean bili, int q) {
+        String key = bili ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.translationKey(q)
+                : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.translationKey(q);
+        String s = Component.translatable(key).getString();
+        if (s == null || s.isBlank() || s.equals(key)) {
+            s = bili ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.fallbackLabel(q)
+                    : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.fallbackLabel(q);
+        }
+        return s;
     }
 
     private void toggleSurface(ClientVideoScreen screen) {
@@ -1948,14 +2128,10 @@ public class ImmersiveScreenScreen extends Screen {
             return true;
         }
         if ("vr_hide".equals(openMenu) && popupBounds != null) {
-            int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3], itemH = popupBounds[4], n = popupBounds[5];
-            if (inside(mx, my, x, y, w, h)) {
-                int idx = (int) ((my - y - 3) / itemH);
-                if (idx >= 0 && idx < n) onMenuClick("vr_hide", idx);
-                return true;
-            }
+            if (handlePopupClick(mx, my)) return true;
             openMenu = null;
             popupBounds = null;
+            popupRows.clear();
         }
         return true;
     }
@@ -2085,23 +2261,38 @@ public class ImmersiveScreenScreen extends Screen {
                         .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))));
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
-        int gap = 6;
-        int bw = (innerW - gap) / 2;
-        boolean followHover = inside(mouseX, mouseY, innerX, followRow, bw, BTN);
-        drawButtonBox(g, innerX, followRow, bw, followHover, cfg.vrFollow ? 0xFF3A3320 : NODE_BODY);
-        if (cfg.vrFollow) g.renderOutline(innerX, followRow, bw, BTN, ACCENT);
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.start"), innerX + bw / 2, followRow + 5, cfg.vrFollow ? ACCENT : TEXT);
-
-        int bx2 = innerX + bw + gap;
-        int bw2 = innerW - bw - gap;
-        boolean stopHover = inside(mouseX, mouseY, bx2, followRow, bw2, BTN);
-        drawButtonBox(g, bx2, followRow, bw2, stopHover, !cfg.vrFollow ? 0xFF3A3320 : NODE_BODY);
-        if (!cfg.vrFollow) g.renderOutline(bx2, followRow, bw2, BTN, ACCENT);
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.stop"), bx2 + bw2 / 2, followRow + 5, !cfg.vrFollow ? ACCENT : TEXT);
+        int gap = 4;
+        int bw = (innerW - gap * 3) / 4;
+        int bx = innerX;
+        drawnVrFollowButton(g, bx, followRow, bw, mouseX, mouseY, cfg.vrFollow,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.start"));
+        bx += bw + gap;
+        drawnVrFollowButton(g, bx, followRow, bw, mouseX, mouseY, !cfg.vrFollow,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.stop"));
+        bx += bw + gap;
+        drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.reset_angle"));
+        bx += bw + gap;
+        drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.upright"));
 
         int cx = vrX + vrW - 22, cy = vrY + 8;
         boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
         g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private void drawnVrFollowButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
+                                     boolean selected, Component label) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
+        drawButtonBox(g, x, y, w, hover, selected ? 0xFF3A3320 : NODE_BODY);
+        if (selected) g.renderOutline(x, y, w, BTN, ACCENT);
+        g.drawCenteredString(font, label, x + w / 2, y + 5, selected ? ACCENT : TEXT);
+    }
+
+    private void drawnVrActionButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
+        drawButtonBox(g, x, y, w, hover, hover ? SELECTED_BG : NODE_BODY);
+        g.drawCenteredString(font, label, x + w / 2, y + 5, hover ? ACCENT : TEXT);
     }
 
     private boolean handleVrSettingsClick(double mx, double my, int button) {
@@ -2127,19 +2318,31 @@ public class ImmersiveScreenScreen extends Screen {
             applyVrSlider("size", mx, innerX, innerW);
             return true;
         }
-        int gap = 6;
-        int bw = (innerW - gap) / 2;
+        int gap = 4;
+        int bw = (innerW - gap * 3) / 4;
+        int bx = innerX;
         ClientConfig cfg = ClientConfig.get();
-        if (inside(mx, my, innerX, followRow, bw, BTN)) {
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
             cfg.vrFollow = true;
             cfg.save();
             VrBridge.onFollowChanged(true);
             return true;
         }
-        if (inside(mx, my, innerX + bw + gap, followRow, innerW - bw - gap, BTN)) {
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
             cfg.vrFollow = false;
             cfg.save();
             VrBridge.onFollowChanged(false);
+            return true;
+        }
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
+            VrBridge.resetAngle();
+            return true;
+        }
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
+            VrBridge.uprightScreen();
             return true;
         }
         return true;
@@ -2155,5 +2358,41 @@ public class ImmersiveScreenScreen extends Screen {
         // none
     }
 
-    private record MenuItem(Component label, boolean selected, boolean disabled) {}
+    private record PopupRow(int x, int y, int w, int h, int index, String action) {}
+
+    private record MenuItem(Component label, boolean selected, boolean disabled, int kind, String action) {
+        static final int OPTION = 0;
+        static final int TITLE = 1;
+        static final int SECTION = 2;
+        static final int SPACER = 3;
+
+        MenuItem(Component label, boolean selected, boolean disabled) {
+            this(label, selected, disabled, OPTION, null);
+        }
+
+        static MenuItem title(Component label) {
+            return new MenuItem(label, false, false, TITLE, null);
+        }
+
+        static MenuItem section(Component label) {
+            return new MenuItem(label, false, false, SECTION, null);
+        }
+
+        static MenuItem spacer() {
+            return new MenuItem(Component.empty(), false, false, SPACER, null);
+        }
+
+        static MenuItem option(Component label, boolean selected, boolean disabled, String action) {
+            return new MenuItem(label, selected, disabled, OPTION, action);
+        }
+
+        int height() {
+            return switch (kind) {
+                case TITLE -> 22;
+                case SECTION -> 18;
+                case SPACER -> 8;
+                default -> 20;
+            };
+        }
+    }
 }

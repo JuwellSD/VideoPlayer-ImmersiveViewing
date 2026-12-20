@@ -127,16 +127,52 @@ final class VrCompatImpl {
 
     // ================================================================ world-space floating screen
 
-    /**
-     * Yaw-only orientation for a +Z-facing quad at {@code screen}: the top edge always stays
-     * aligned with world up (no head/wrist roll or pitch), while the face turns toward the player.
-     */
-    private static Matrix4f faceRotation(Vec3 eye, Vec3 screen) {
+    /** World-upright (yaw-only) orientation: zero roll/pitch relative to the game world. */
+    private static Matrix4f worldUprightRotation(Vec3 eye, Vec3 screen) {
         double lx = screen.x - eye.x;
         double lz = screen.z - eye.z;
         if (lx * lx + lz * lz < 1.0e-8) return new Matrix4f().rotationY((float) Math.PI);
         float yaw = (float) (Math.PI + Math.atan2(lx, lz));
         return new Matrix4f().rotationY(yaw);
+    }
+
+    /** Headset pose rotation in world space: screen stays upright relative to the player's view. */
+    private static Matrix4f headRotation(VRData data) {
+        return new Matrix4f(data.hmd.getMatrix());
+    }
+
+    private static Vector3f headUp(VRData data) {
+        return data.hmd.getMatrix().transformDirection(new Vector3f(0f, 1f, 0f), new Vector3f());
+    }
+
+    /**
+     * Rotation for a +Z-facing quad that faces the eye while using {@code upRef} as its up
+     * direction (so dragging a screen while lying down keeps it upright in the player's view).
+     */
+    private static Matrix4f faceRotationWithUp(Vec3 eye, Vec3 screen, Vector3f upRef) {
+        double lx = eye.x - screen.x;
+        double ly = eye.y - screen.y;
+        double lz = eye.z - screen.z;
+        double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        if (len < 1.0e-5) return new Matrix4f();
+        Vector3f z = new Vector3f((float) (lx / len), (float) (ly / len), (float) (lz / len));
+        Vector3f up = new Vector3f(upRef);
+        if (up.lengthSquared() < 1.0e-8) up.set(0f, 1f, 0f);
+        up.normalize();
+        Vector3f x = new Vector3f(up).cross(z, new Vector3f());
+        if (x.lengthSquared() < 1.0e-6) {
+            x.set(0f, 1f, 0f).cross(z, new Vector3f());
+            if (x.lengthSquared() < 1.0e-6) {
+                return worldUprightRotation(eye, screen);
+            }
+        }
+        x.normalize();
+        Vector3f y = new Vector3f(z).cross(x, new Vector3f()).normalize();
+        Matrix4f m = new Matrix4f();
+        m.m00(x.x).m01(y.x).m02(z.x);
+        m.m10(x.y).m11(y.y).m12(z.y);
+        m.m20(x.z).m21(y.z).m22(z.z);
+        return m;
     }
 
     private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
@@ -147,7 +183,7 @@ final class VrCompatImpl {
         double dist = Math.max(0.5, ClientConfig.get().vrDistance) * data.worldScale;
         Vec3 pos = new Vec3(hp.x + dir.x * dist, hp.y + dir.y * dist, hp.z + dir.z * dist);
         posOut[0] = pos;
-        rotOut[0] = faceRotation(hp, pos);
+        rotOut[0] = headRotation(data);
     }
 
     private static void captureFixedFrom(VRData data) {
@@ -193,6 +229,50 @@ final class VrCompatImpl {
         }
     }
 
+    /** Snap the screen back in front of the player at the current distance/size, aligned with the player's view. */
+    static void resetAngle() {
+        try {
+            ClientConfig cfg = ClientConfig.get();
+            if (cfg.vrFollow) {
+                cfg.vrFollow = false;
+                cfg.save();
+            }
+            captureFixed();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Keep the screen's position/distance but remove tilt/roll so it is upright relative to the world. */
+    static void uprightScreen() {
+        try {
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vrPlayer == null || dh.vrPlayer.vrdata_world_render == null) return;
+            VRData data = dh.vrPlayer.vrdata_world_render;
+            ClientConfig cfg = ClientConfig.get();
+            Vec3 pos;
+            if (!cfg.vrFollow && fixedInitialized && fixedPos != null) {
+                pos = fixedPos;
+            } else {
+                Vec3 hp = data.hmd.getPosition();
+                Vector3f dir = new Vector3f(data.hmd.getDirection());
+                float len = Math.max(1.0e-4f, dir.length());
+                dir.div(len);
+                double dist = Math.max(0.5, cfg.vrDistance) * data.worldScale;
+                pos = new Vec3(hp.x + dir.x * dist, hp.y + dir.y * dist, hp.z + dir.z * dist);
+            }
+            fixedPos = pos;
+            fixedRot = worldUprightRotation(data.hmd.getPosition(), pos);
+            fixedInitialized = true;
+            dragHand = -1;
+            dragLastPos = null;
+            if (cfg.vrFollow) {
+                cfg.vrFollow = false;
+                cfg.save();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** While not following, holding either controller's grip moves the fixed screen; it keeps facing the player while moved. */
     static void updateGripDrag() {
         if (!isVrActive()) return;
@@ -228,7 +308,7 @@ final class VrCompatImpl {
         if (screenHidden || (!leftDown && !rightDown)) return;
         dragHand = leftDown ? MCVR.LEFT_CONTROLLER : MCVR.RIGHT_CONTROLLER;
         dragLastPos = RenderHelper.getControllerRenderPos(dragHand);
-        fixedRot = faceRotation(data.hmd.getPosition(), fixedPos);
+        fixedRot = faceRotationWithUp(data.hmd.getPosition(), fixedPos, headUp(data));
         applyDrag(data, dragHand);
     }
 
@@ -249,7 +329,7 @@ final class VrCompatImpl {
             }
         }
         dragLastPos = cur;
-        fixedRot = faceRotation(data.hmd.getPosition(), fixedPos);
+        fixedRot = faceRotationWithUp(data.hmd.getPosition(), fixedPos, headUp(data));
     }
 
     /** Called on RenderLevelStageEvent.AFTER_PARTICLES for every VR eye pass. */
@@ -270,7 +350,7 @@ final class VrCompatImpl {
         if (texId < 0) return;
         int tw = Math.max(1, screen.displayTextureWidth());
         int th = Math.max(1, screen.displayTextureHeight());
-        boolean stereo = screen.stereo3d;
+        boolean stereo = active.effectiveStereo();
         float u1 = 0f;
         float u2 = 1f;
         if (stereo) {

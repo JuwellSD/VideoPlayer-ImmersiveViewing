@@ -80,5 +80,10 @@
   "gui.videoplayer_immersiveviewing.vr.hide_arm": "隐藏手臂界面",
   "gui.videoplayer_immersiveviewing.vr.show_arm": "显示手臂界面",
   "gui.videoplayer_immersiveviewing.vr.hide_screen": "隐藏悬浮屏",
-  "gui.videoplayer_immersiveviewing.vr.show_screen": "显示悬浮屏"
+  "gui.videoplayer_immersiveviewing.vr.show_screen": "显示悬浮屏",
+  "gui.videoplayer_immersiveviewing.menu.local": "本地（仅影响自己）",
+  "gui.videoplayer_immersiveviewing.menu.global": "全局（影响服务器）",
+  "gui.videoplayer_immersiveviewing.menu.follow_global": "跟随全局",
+  "gui.videoplayer_immersiveviewing.vr.reset_angle": "重置角度",
+  "gui.videoplayer_immersiveviewing.vr.upright": "屏幕回正"
 }

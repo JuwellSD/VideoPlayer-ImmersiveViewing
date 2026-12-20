@@ -80,5 +80,10 @@
   "gui.videoplayer_immersiveviewing.vr.hide_arm": "Hide Arm UI",
   "gui.videoplayer_immersiveviewing.vr.show_arm": "Show Arm UI",
   "gui.videoplayer_immersiveviewing.vr.hide_screen": "Hide Floating Screen",
-  "gui.videoplayer_immersiveviewing.vr.show_screen": "Show Floating Screen"
+  "gui.videoplayer_immersiveviewing.vr.show_screen": "Show Floating Screen",
+  "gui.videoplayer_immersiveviewing.menu.local": "Local (only affects you)",
+  "gui.videoplayer_immersiveviewing.menu.global": "Global (affects server)",
+  "gui.videoplayer_immersiveviewing.menu.follow_global": "Follow Global",
+  "gui.videoplayer_immersiveviewing.vr.reset_angle": "Reset Angle",
+  "gui.videoplayer_immersiveviewing.vr.upright": "Straighten Screen"
 }

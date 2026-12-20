@@ -81,6 +81,22 @@ public final class VrBridge {
         }
     }
 
+    public static void resetAngle() {
+        if (!available()) return;
+        try {
+            VrCompatImpl.resetAngle();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void uprightScreen() {
+        if (!available()) return;
+        try {
+            VrCompatImpl.uprightScreen();
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void updateGripDrag() {
         if (!available()) return;
         try {
