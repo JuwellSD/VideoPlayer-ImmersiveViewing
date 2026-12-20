@@ -158,7 +158,7 @@ public class ImmersiveScreenScreen extends Screen {
         danmakuPanelOpen = false;
         queueOpen = false;
         toolbarVisible = true;
-        fade = 1f;
+        fade = 0f;
         lastMouseMoveNanos = System.nanoTime();
         toolbarEntryUntil = lastMouseMoveNanos + 2_000_000_000L;
         PacketDistributor.sendToServer(new WatchStatePayload(true));
@@ -448,8 +448,11 @@ public class ImmersiveScreenScreen extends Screen {
         boolean entryShow = now < toolbarEntryUntil;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
         boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow);
-        toolbarVisible = wantToolbar;
-        fade = wantToolbar ? 1f : 0f;
+        if (wantToolbar) toolbarVisible = true;
+        if (toolbarVisible) {
+            fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
+            if (fade <= 0f) toolbarVisible = false;
+        }
         // hide OS cursor after 1s of stillness in the middle of the screen (and always while observing)
         boolean idle = !nearEdge && openMenu == null && !modalOpen;
         if (observingHold || (idle && now - lastMouseMoveNanos > 1_000_000_000L)) {

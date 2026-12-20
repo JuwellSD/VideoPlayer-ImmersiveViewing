@@ -7,7 +7,7 @@
   ],
   "key": {
     "G": {
-      "tag": "minecraft:glass_panes"
+      "tag": "videoplayer_immersiveviewing:glass_panes"
     },
     "S": {
       "item": "minecraft:stick"
