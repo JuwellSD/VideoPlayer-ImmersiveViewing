@@ -39,6 +39,44 @@ public final class ClientEvents {
         }
     }
 
+    /** While holding left click to observe, allow mouse look but block movement (WASD/space/shift). */
+    @SubscribeEvent
+    public static void onMoveInput(net.neoforged.neoforge.client.event.MovementInputUpdateEvent event) {
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active == null || !active.isObservingHold()) return;
+        var input = event.getInput();
+        input.leftImpulse = 0f;
+        input.forwardImpulse = 0f;
+        input.up = false;
+        input.down = false;
+        input.left = false;
+        input.right = false;
+        input.jumping = false;
+        input.shiftKeyDown = false;
+    }
+
+    /** While observing, block attacks/interactions so the player cannot break or use things. */
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active != null && active.isObservingHold()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onAttackEntity(net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active != null && active.isObservingHold()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onInteraction(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active != null && active.isObservingHold() && (event.isAttack() || event.isUseItem())) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
+    }
+
     @SubscribeEvent
     public static void onAddLayers(EntityRenderersEvent.AddLayers event) {
         for (var model : event.getSkins()) {
@@ -125,7 +163,7 @@ public final class ClientEvents {
     public static void onNameTag(RenderNameTagEvent event) {
         if (event.getEntity() instanceof net.minecraft.world.entity.player.Player p && ClientState.isWatching(p.getUUID())) {
             Component watching = Component.translatable("entity.videoplayer_immersiveviewing.watching").withStyle(ChatFormatting.YELLOW);
-            event.setContent(Component.empty().append(event.getOriginalContent()).append(Component.literal("\n")).append(watching));
+            event.setContent(Component.empty().append(event.getOriginalContent()).append(Component.literal(" ")).append(watching));
         }
     }
 

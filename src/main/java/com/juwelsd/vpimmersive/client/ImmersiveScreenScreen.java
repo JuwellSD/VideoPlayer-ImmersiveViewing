@@ -111,6 +111,7 @@ public class ImmersiveScreenScreen extends Screen {
     private final List<Component> tooltipLines = new ArrayList<>();
 
     private boolean closing = false;
+    private boolean mouseReleasedOnce = false;
 
     public ImmersiveScreenScreen(ClientVideoScreen target, ClientVideoArea area) {
         super(Component.translatable("gui.videoplayer_immersiveviewing.observe"));
@@ -240,9 +241,13 @@ public class ImmersiveScreenScreen extends Screen {
             AudioExclusive.apply(target);
         }
 
-        // ---- input focus bookkeeping (screens do not grab the mouse)
-        if (mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed() && !observingHold) {
+        // ---- input focus bookkeeping: release the mouse grab once when the viewer takes over
+        if (!mouseReleasedOnce && mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed()) {
             mc.mouseHandler.releaseMouse();
+            mouseReleasedOnce = true;
+        }
+        if (observingHold && mc.mouseHandler != null && !mc.mouseHandler.isMouseGrabbed()) {
+            mc.mouseHandler.grabMouse();
         }
 
         // ---- mouse activity / cursor hiding
@@ -1257,6 +1262,10 @@ public class ImmersiveScreenScreen extends Screen {
     public boolean mouseReleased(double mx, double my, int button) {
         if (observingHold) {
             observingHold = false;
+            if (minecraft != null && minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
+                minecraft.mouseHandler.releaseMouse();
+            }
+            mouseReleasedOnce = true;
             return true;
         }
         if (!dmSliderDrag.isEmpty()) {

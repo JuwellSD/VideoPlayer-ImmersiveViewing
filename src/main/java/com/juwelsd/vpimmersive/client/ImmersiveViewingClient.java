@@ -19,6 +19,10 @@ public final class ImmersiveViewingClient {
         bus.addListener(ClientEvents::onLoggingOut);
         bus.addListener(ClientEvents::onClientTick);
         bus.addListener(ClientEvents::onRenderLevelStage);
+        bus.addListener(ClientEvents::onMoveInput);
+        bus.addListener(ClientEvents::onLeftClickBlock);
+        bus.addListener(ClientEvents::onAttackEntity);
+        bus.addListener(ClientEvents::onInteraction);
     }
 
     private static void registerClientPayloads(net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
