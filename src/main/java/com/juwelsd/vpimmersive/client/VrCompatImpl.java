@@ -258,6 +258,7 @@ final class VrCompatImpl {
         if (data == null) return;
         TextureTarget tex = targetForPass(pass);
         if (tex == null) return;
+        float oldFogStart = Float.NaN;
         try {
             Vec3[] pos = new Vec3[1];
             Matrix4f[] rot = new Matrix4f[1];
@@ -270,6 +271,8 @@ final class VrCompatImpl {
             mat.scale(scale, scale, scale);
 
             RenderSystem.setShaderTexture(0, tex.getColorTextureId());
+            oldFogStart = RenderSystem.getShaderFogStart();
+            RenderSystem.setShaderFogStart(Float.MAX_VALUE);
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableCull();
@@ -281,6 +284,7 @@ final class VrCompatImpl {
                     GameRenderer::getRendertypeEntityTranslucentShader);
         } catch (Throwable ignored) {
         } finally {
+            if (!Float.isNaN(oldFogStart)) RenderSystem.setShaderFogStart(oldFogStart);
             RenderSystem.depthFunc(GL11C.GL_LEQUAL);
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
