@@ -27,6 +27,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,6 +89,7 @@ public class ImmersiveScreenScreen extends Screen {
     private long lastMouseMoveNanos;
     private double lastMouseX = -1, lastMouseY = -1;
     private boolean cursorHidden = false;
+    private double observeCursorX, observeCursorY;
 
     // popup menu
     private String openMenu = null;
@@ -199,6 +201,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void finishCleanup() {
+        observingHold = false;
         AudioExclusive.restore();
         ClientState.setActiveScreen(null);
         PacketDistributor.sendToServer(new WatchStatePayload(false));
@@ -208,7 +211,72 @@ public class ImmersiveScreenScreen extends Screen {
             }
         } catch (Throwable ignored) {
         }
+        forceCursorNormal();
+    }
+
+    private void forceCursorNormal() {
         cursorHidden = false;
+        try {
+            if (minecraft != null && minecraft.getWindow() != null) {
+                GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Start hold-to-observe look: hide and recenter the cursor without grabbing the mouse (grabMouse would close this Screen). */
+    private void startObserveLook() {
+        try {
+            if (minecraft == null || minecraft.getWindow() == null) return;
+            long handle = minecraft.getWindow().getWindow();
+            int cx = Math.max(1, minecraft.getWindow().getScreenWidth() / 2);
+            int cy = Math.max(1, minecraft.getWindow().getScreenHeight() / 2);
+            GLFW.glfwSetCursorPos(handle, cx, cy);
+            observeCursorX = cx;
+            observeCursorY = cy;
+            setCursorHidden(true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void endObserveLook() {
+        observingHold = false;
+        forceCursorNormal();
+    }
+
+    /** Poll raw cursor position, rotate the player, and recenter the hidden cursor each frame. */
+    private void updateObserveLook(Minecraft mc) {
+        try {
+            if (mc.getWindow() == null || mc.player == null) {
+                endObserveLook();
+                return;
+            }
+            long handle = mc.getWindow().getWindow();
+            if (GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
+                endObserveLook();
+                return;
+            }
+            double[] px = new double[1], py = new double[1];
+            GLFW.glfwGetCursorPos(handle, px, py);
+            double dx = px[0] - observeCursorX;
+            double dy = py[0] - observeCursorY;
+            int cx = Math.max(1, mc.getWindow().getScreenWidth() / 2);
+            int cy = Math.max(1, mc.getWindow().getScreenHeight() / 2);
+            GLFW.glfwSetCursorPos(handle, cx, cy);
+            observeCursorX = cx;
+            observeCursorY = cy;
+            if (dx == 0 && dy == 0) return;
+            dx = Mth.clamp(dx, -300.0, 300.0);
+            dy = Mth.clamp(dy, -300.0, 300.0);
+            double sens = mc.options.sensitivity().get();
+            double f = sens * 0.6 + 0.2;
+            double factor = f * f * f * 8.0;
+            double dYaw = dx * factor;
+            double dPitch = dy * factor;
+            if (mc.options.invertYMouse().get()) dPitch = -dPitch;
+            mc.player.turn(dYaw, dPitch);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void switchTarget(ClientVideoScreen next, ClientVideoArea nextArea) {
@@ -246,8 +314,10 @@ public class ImmersiveScreenScreen extends Screen {
             mc.mouseHandler.releaseMouse();
             mouseReleasedOnce = true;
         }
-        if (observingHold && mc.mouseHandler != null && !mc.mouseHandler.isMouseGrabbed()) {
-            mc.mouseHandler.grabMouse();
+
+        // ---- fullscreen observation: rotate the camera from raw cursor deltas while left button is held
+        if (observingHold) {
+            updateObserveLook(mc);
         }
 
         // ---- mouse activity / cursor hiding
@@ -264,9 +334,9 @@ public class ImmersiveScreenScreen extends Screen {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
             if (fade <= 0f) toolbarVisible = false;
         }
-        // hide OS cursor after 1s of stillness in the middle of the screen
-        boolean idle = !nearEdge && !observingHold && openMenu == null && !modalOpen && queueInput == null;
-        if (idle && now - lastMouseMoveNanos > 1_000_000_000L) {
+        // hide OS cursor after 1s of stillness in the middle of the screen (and always while observing)
+        boolean idle = !nearEdge && openMenu == null && !modalOpen;
+        if (observingHold || (idle && now - lastMouseMoveNanos > 1_000_000_000L)) {
             setCursorHidden(true);
         } else {
             setCursorHidden(false);
@@ -287,7 +357,10 @@ public class ImmersiveScreenScreen extends Screen {
             if (openMenu != null) drawPopup(g, mouseX, mouseY);
         }
         if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
-        if (queueOpen) drawQueueWindow(g, mouseX, mouseY);
+        if (queueOpen) {
+            drawQueueWindow(g, mouseX, mouseY);
+            super.render(g, mouseX, mouseY, partialTick); // renders the URL EditBox widget
+        }
 
         // ---- observe mini window (hover)
         if (danmakuPanelOpen || queueOpen) {
@@ -446,7 +519,7 @@ public class ImmersiveScreenScreen extends Screen {
         });
 
         int[] colors = {
-                globalLocked ? LOCKED : TEXT,                                  // quality (only screen limit locked; local not)
+                TEXT,                                                          // quality (local unaffected; screen limit locked in menu)
                 ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM, // danmaku
                 danmakuPanelOpen ? ACCENT : TEXT,                              // danmaku settings
                 TEXT,                                                          // cc
@@ -691,10 +764,7 @@ public class ImmersiveScreenScreen extends Screen {
             int x = innerX + (rw + rgap) * i;
             int w = i == DANMAKU_RANGE_OPTIONS.length - 1 ? innerX + innerW - x : rw;
             boolean sel = VideoPlayerClient.config.danmakuRollingRangePercent == opt;
-            if (drawChoiceButton(g, x, rangeRow, w, mouseX, mouseY, Component.literal(opt + "%"), sel)) {
-                VideoPlayerClient.config.danmakuRollingRangePercent = opt;
-                saveDanmakuConfig();
-            }
+            drawChoiceButton(g, x, rangeRow, w, mouseX, mouseY, Component.literal(opt + "%"), sel);
         }
 
         // Density (only at 100%)
@@ -706,10 +776,7 @@ public class ImmersiveScreenScreen extends Screen {
                 int x = innerX + (dw + dgap) * i;
                 int w = i == DANMAKU_DENSITY_KEYS.length - 1 ? innerX + innerW - x : dw;
                 boolean sel = VideoPlayerClient.config.danmakuDensityPreset == i;
-                if (drawChoiceButton(g, x, densityRow, w, mouseX, mouseY, Component.translatable(DANMAKU_DENSITY_KEYS[i]), sel)) {
-                    VideoPlayerClient.config.danmakuDensityPreset = i;
-                    saveDanmakuConfig();
-                }
+                drawChoiceButton(g, x, densityRow, w, mouseX, mouseY, Component.translatable(DANMAKU_DENSITY_KEYS[i]), sel);
             }
         }
 
@@ -721,10 +788,7 @@ public class ImmersiveScreenScreen extends Screen {
             int x = innerX + (sw + sgap) * i;
             int w = i == DANMAKU_SPEED_KEYS.length - 1 ? innerX + innerW - x : sw;
             boolean sel = VideoPlayerClient.config.danmakuSpeedPreset == i;
-            if (drawChoiceButton(g, x, speedRow, w, mouseX, mouseY, Component.translatable(DANMAKU_SPEED_KEYS[i]), sel)) {
-                VideoPlayerClient.config.danmakuSpeedPreset = i;
-                saveDanmakuConfig();
-            }
+            drawChoiceButton(g, x, speedRow, w, mouseX, mouseY, Component.translatable(DANMAKU_SPEED_KEYS[i]), sel);
         }
 
         // Opacity
@@ -1165,6 +1229,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             if (isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
                 observingHold = true;
+                startObserveLook();
                 return true;
             }
             String label = target.name == null ? "" : target.name;
@@ -1261,11 +1326,7 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (observingHold) {
-            observingHold = false;
-            if (minecraft != null && minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
-                minecraft.mouseHandler.releaseMouse();
-            }
-            mouseReleasedOnce = true;
+            if (button == 0) endObserveLook();
             return true;
         }
         if (!dmSliderDrag.isEmpty()) {
@@ -1295,6 +1356,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (observingHold) return true;
         if (queueOpen) {
             computeQueueWindow();
             if (inside(mx, my, qX, qY, qW, qH)) {
