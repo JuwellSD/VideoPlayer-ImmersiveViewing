@@ -23,6 +23,8 @@ public final class ClientConfig {
     public boolean vrFollow = true;
     public double vrDistance = 2.5;
     public double vrSize = 1.0;
+    /** Persisted VR floating-screen visibility; defaults to shown until the player hides it. */
+    public boolean vrScreenHidden = false;
 
     private ClientConfig() {}
 

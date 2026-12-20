@@ -162,11 +162,18 @@ final class VrCompatImpl {
     private static void renderInto(Minecraft mc, TextureTarget target, int w, int h,
                                    VrBridge.MainRenderer renderer, float u1, float u2) {
         Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        var oldMainTarget = mc.mainRenderTarget;
+        boolean pushed = false;
         try {
+            // Vanilla RenderType output states bind Minecraft.mainRenderTarget during setup;
+            // temporarily point it at our offscreen target, otherwise the GUI render types
+            // re-bind Vivecraft's GUI framebuffer and this target stays cleared black.
+            mc.mainRenderTarget = target;
             target.bindWrite(true);
             target.setClearColor(0.0f, 0.0f, 0.0f, 1.0f);
             target.clear(Minecraft.ON_OSX);
             RenderSystem.getModelViewStack().pushMatrix();
+            pushed = true;
             RenderSystem.getModelViewStack().identity();
             RenderSystem.getModelViewStack().translate(0.0f, 0.0f, -11000.0f);
             RenderSystem.applyModelViewMatrix();
@@ -181,8 +188,6 @@ final class VrCompatImpl {
             renderer.render(g, w, h, u1, u2);
             g.flush();
             mc.renderBuffers().bufferSource().endBatch();
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
         } catch (Throwable t) {
             if (!warnedMainTarget) {
                 warnedMainTarget = true;
@@ -190,10 +195,15 @@ final class VrCompatImpl {
             }
         } finally {
             try {
+                if (pushed) {
+                    RenderSystem.getModelViewStack().popMatrix();
+                    RenderSystem.applyModelViewMatrix();
+                }
+                mc.mainRenderTarget = oldMainTarget;
                 RenderSystem.setProjectionMatrix(oldProjection, VertexSorting.ORTHOGRAPHIC_Z);
                 // restore the GUI target bound by Vivecraft's GUI pass
-                if (mc.getMainRenderTarget() != null) {
-                    mc.getMainRenderTarget().bindWrite(true);
+                if (oldMainTarget != null) {
+                    oldMainTarget.bindWrite(true);
                 }
             } catch (Throwable ignored) {
             }

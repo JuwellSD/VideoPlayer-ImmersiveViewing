@@ -136,6 +136,7 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     protected void init() {
         ClientState.setActiveScreen(this);
+        vrScreenHidden = ClientConfig.get().vrScreenHidden;
         VrBridge.enter();
         if (minecraft != null && minecraft.player != null) {
             ClientState.setWatching(minecraft.player.getUUID(), true);
@@ -1535,6 +1536,9 @@ public class ImmersiveScreenScreen extends Screen {
                 setArmUiHidden(!armUiHidden);
             } else if (idx == 1) {
                 vrScreenHidden = !vrScreenHidden;
+                ClientConfig cfg = ClientConfig.get();
+                cfg.vrScreenHidden = vrScreenHidden;
+                cfg.save();
             }
             openMenu = null;
             popupBounds = null;
