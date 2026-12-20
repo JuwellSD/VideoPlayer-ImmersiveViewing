@@ -524,6 +524,14 @@ public class ImmersiveScreenScreen extends Screen {
         }
         boolean seekable = canSeek(playback);
         int px = PROGRESS_X, pw = Math.max(80, width - PROGRESS_W_MARGIN), py = top + 12;
+        int timeX = px + pw + 8;
+
+        // Lock hint sits directly on the bottom-bar background, below every other UI element.
+        if (globalLocked && seekable) {
+            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint"), timeX, py + 10, ACCENT, true);
+            g.flush();
+        }
+
         int barBg = seekable ? TRACK : 0xFF252A33;
         int barFg = seekable && !globalLocked ? ACCENT : LOCKED;
         g.fill(px, py, px + pw, py + 4, barBg);
@@ -531,14 +539,11 @@ public class ImmersiveScreenScreen extends Screen {
         int fillW = Math.round(pw * ratio);
         g.fill(px, py, px + fillW, py + 4, barFg);
         int kx = px + fillW;
-        g.fill(kx - 2, py - 2, kx + 2, py + 6, 0xFFFFFFFF);
+        int knobColor = globalLocked ? 0xFFE05A4A : 0xFFFFFFFF;
+        g.fill(kx - 2, py - 2, kx + 2, py + 6, knobColor);
 
-        // time + lock hint (right of progress bar)
-        int timeX = px + pw + 8;
+        // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
-        if (globalLocked && seekable) {
-            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint"), timeX, py + 10, ACCENT, true);
-        }
 
         int rowY = top + ROW_Y_OFFSET;
         int bx = 12;
@@ -575,11 +580,11 @@ public class ImmersiveScreenScreen extends Screen {
     private int iconColor(String id) {
         return switch (id) {
             case "quality" -> TEXT;
-            case "danmaku" -> ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM;
+            case "danmaku" -> ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT;
             case "danmaku_settings" -> danmakuPanelOpen ? ACCENT : TEXT;
             case "queue" -> queueOpen ? ACCENT : TEXT;
             case "video_type", "surface" -> globalLocked ? LOCKED : TEXT;
-            case "audio" -> audioExclusive ? ACCENT : TEXT_DIM;
+            case "audio" -> audioExclusive ? ACCENT : TEXT;
             case "vr_settings" -> vrSettingsOpen ? ACCENT : TEXT;
             default -> TEXT;
         };
