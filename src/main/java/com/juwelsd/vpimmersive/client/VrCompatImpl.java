@@ -290,9 +290,11 @@ final class VrCompatImpl {
         if (!fixedInitialized || fixedPos == null || fixedRot == null) return;
         ImmersiveScreenScreen active = ClientState.activeScreen();
         boolean screenHidden = active != null && active.isFloatingScreenHidden();
-        HandedKeyBinding grab = VivecraftVRMod.INSTANCE.keyClimbeyGrab;
-        boolean leftDown = grab.isDown(ControllerType.LEFT);
-        boolean rightDown = grab.isDown(ControllerType.RIGHT);
+        // While a Screen is open Vivecraft activates the GUI action set: by default the left
+        // controller grip is bound to guiShift and the right controller grip to guiMiddleClick.
+        HandedKeyBinding climbGrab = VivecraftVRMod.INSTANCE.keyClimbeyGrab;
+        boolean leftDown = GuiHandler.KEY_SHIFT.isDown() || climbGrab.isDown(ControllerType.LEFT);
+        boolean rightDown = GuiHandler.KEY_MIDDLE_CLICK.isDown() || climbGrab.isDown(ControllerType.RIGHT);
         if (dragHand >= 0) {
             boolean stillDown = dragHand == MCVR.LEFT_CONTROLLER ? leftDown : rightDown;
             if (!stillDown) {
