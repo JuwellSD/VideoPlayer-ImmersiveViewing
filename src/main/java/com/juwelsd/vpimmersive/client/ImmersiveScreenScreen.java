@@ -1934,6 +1934,8 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void drawTooltip(GuiGraphics g, int mouseX, int mouseY) {
         if (tooltipLines.isEmpty()) return;
+        // Commit everything drawn so far so no earlier UI text/track can land on top of the tooltip.
+        g.flush();
         int pad = 4;
         int lineH = font.lineHeight + 2;
         int maxW = 0;
@@ -1947,8 +1949,9 @@ public class ImmersiveScreenScreen extends Screen {
         if (x < 4) x = 4;
         if (y + boxH > height - 4) y = height - boxH - 4;
         if (y < 4) y = 4;
-        g.fill(x, y, x + boxW, y + boxH, 0xF0100010);
+        g.fill(x, y, x + boxW, y + boxH, 0xFF100010);
         g.renderOutline(x, y, boxW, boxH, 0xFF5000FF);
+        g.flush();
         int ty = y + pad;
         for (Component c : tooltipLines) {
             String s = c.getString();
@@ -1956,6 +1959,7 @@ public class ImmersiveScreenScreen extends Screen {
             g.drawString(font, clipped, x + pad, ty, 0xFFFFFFFF, false);
             ty += lineH;
         }
+        g.flush();
         tooltipLines.clear();
     }
 
