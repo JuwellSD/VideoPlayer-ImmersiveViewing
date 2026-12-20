@@ -17,13 +17,11 @@ import com.github.squi2rel.vp.video.ScreenMetadata;
 import com.github.squi2rel.vp.video.ScreenSurface;
 import com.github.squi2rel.vp.video.VideoScreen;
 import com.juwelsd.vpimmersive.network.WatchStatePayload;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -158,6 +156,9 @@ public class ImmersiveScreenScreen extends Screen {
         openMenu = null;
         danmakuPanelOpen = false;
         queueOpen = false;
+        toolbarVisible = true;
+        fade = 1f;
+        lastMouseMoveNanos = System.nanoTime();
         PacketDistributor.sendToServer(new WatchStatePayload(true));
         if (audioExclusive) AudioExclusive.apply(target);
     }
@@ -394,7 +395,6 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        forceUnmanaged(g);
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         float dt = lastRenderNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastRenderNanos) / 1_000_000_000f);
@@ -437,7 +437,8 @@ public class ImmersiveScreenScreen extends Screen {
         }
         boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
-        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null);
+        boolean recentlyMoved = now - lastMouseMoveNanos < 2_000_000_000L;
+        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || recentlyMoved);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
@@ -2045,107 +2046,19 @@ public class ImmersiveScreenScreen extends Screen {
         tooltipLines.add(Component.literal(text).withStyle(ChatFormatting.WHITE));
     }
 
-    private static java.lang.reflect.Field guiManagedField;
-    private static boolean guiManagedLookupDone;
-
-    /**
-     * Minecraft/NeoForge can render screens in managed GuiGraphics mode, which batches all shapes
-     * before all text and breaks strict layer order (earlier text lands on top of later tooltip boxes).
-     * Force our screen's GuiGraphics to unmanaged mode so every fill/text flushes in call order.
-     */
-    private static void forceUnmanaged(GuiGraphics g) {
-        if (g == null) return;
-        try {
-            if (!guiManagedLookupDone) {
-                guiManagedLookupDone = true;
-                guiManagedField = GuiGraphics.class.getDeclaredField("managed");
-                guiManagedField.setAccessible(true);
-            }
-            if (guiManagedField != null && guiManagedField.getBoolean(g)) {
-                guiManagedField.setBoolean(g, false);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static Object guiBatchApi;
-    private static java.lang.reflect.Method guiBatchFlushMethod;
-    private static boolean guiBatchLookupDone;
-
-    /** Flush deferred GUI batching mods (e.g. ImmediatelyFast) so layer order is preserved. */
-    private static void flushGuiBatchingMods() {
-        try {
-            if (!guiBatchLookupDone) {
-                guiBatchLookupDone = true;
-                Class<?> api = Class.forName("net.raphimc.immediatelyfastapi.ImmediatelyFastApi");
-                Object impl = api.getMethod("getApiImpl").invoke(null);
-                if (impl != null) {
-                    for (String name : new String[]{"flush", "flushAll", "flushBuffers"}) {
-                        try {
-                            java.lang.reflect.Method m = impl.getClass().getMethod(name);
-                            m.setAccessible(true);
-                            guiBatchFlushMethod = m;
-                            guiBatchApi = impl;
-                            break;
-                        } catch (NoSuchMethodException ignored) {
-                        }
-                    }
-                }
-            }
-            if (guiBatchFlushMethod != null && guiBatchApi != null) {
-                guiBatchFlushMethod.invoke(guiBatchApi);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
     private void drawTooltip(GuiGraphics g, int mouseX, int mouseY) {
         if (tooltipLines.isEmpty()) return;
-        // Flush all normal UI first, then draw the tooltip through an isolated immediate buffer
-        // so it is always the topmost layer and can never be covered by earlier UI text.
-        forceUnmanaged(g);
-        g.flush();
-        if (minecraft != null && minecraft.renderBuffers() != null) {
-            minecraft.renderBuffers().bufferSource().endBatch();
-        }
-        flushGuiBatchingMods();
-        int pad = 4;
-        int lineH = font.lineHeight + 2;
         int maxTextW = Math.min(220, Math.max(80, width - 20));
         List<FormattedCharSequence> lines = new ArrayList<>();
-        for (Component paragraph : tooltipLines) lines.addAll(font.split(paragraph, maxTextW));
-        if (lines.isEmpty()) {
-            tooltipLines.clear();
-            return;
-        }
-        int maxW = 0;
-        for (FormattedCharSequence seq : lines) maxW = Math.max(maxW, font.width(seq));
-        int boxW = maxW + pad * 2;
-        int boxH = lines.size() * lineH + pad * 2 - 2;
-        int x = mouseX + 10;
-        int y = mouseY - 8;
-        if (x + boxW > width - 4) x = mouseX - boxW - 10;
-        if (x < 4) x = 4;
-        if (y + boxH > height - 4) y = height - boxH - 4;
-        if (y < 4) y = 4;
-        ByteBufferBuilder tipBuffer = new ByteBufferBuilder(256);
-        try {
-            MultiBufferSource.BufferSource tipSource = MultiBufferSource.immediate(tipBuffer);
-            GuiGraphics tip = new GuiGraphics(minecraft, tipSource);
-            tip.fill(x, y, x + boxW, y + boxH, 0xFF100010);
-            tip.renderOutline(x, y, boxW, boxH, 0xFF5000FF);
-            tip.flush();
-            int ty = y + pad;
-            for (FormattedCharSequence seq : lines) {
-                tip.drawString(font, seq, x + pad, ty, 0xFFFFFFFF, false);
-                ty += lineH;
-            }
-            tip.flush();
-            flushGuiBatchingMods();
-        } finally {
-            tipBuffer.close();
+        for (Component paragraph : tooltipLines) {
+            lines.addAll(font.split(paragraph, maxTextW));
         }
         tooltipLines.clear();
+        if (!lines.isEmpty()) {
+            // Use Minecraft's own deferred tooltip renderer (same path as vanilla/Vivecraft screens):
+            // drawn after Screen.render, follows the mouse and always sits above the whole UI.
+            setTooltipForNextRenderPass(lines);
+        }
     }
 
     // ================================================================ drawing helpers
@@ -2345,7 +2258,6 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        forceUnmanaged(g);
         if (observingHold) endObserveLook();
         tooltipLines.clear();
         VrBridge.updateHandPanel();
