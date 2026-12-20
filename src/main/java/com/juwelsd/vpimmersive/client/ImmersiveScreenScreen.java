@@ -88,6 +88,7 @@ public class ImmersiveScreenScreen extends Screen {
     private float fade;
     private long lastRenderNanos;
     private long lastMouseMoveNanos;
+    private long toolbarEntryUntil;
     private double lastMouseX = -1, lastMouseY = -1;
     private boolean cursorHidden = false;
     private double observeCursorX, observeCursorY;
@@ -159,6 +160,7 @@ public class ImmersiveScreenScreen extends Screen {
         toolbarVisible = true;
         fade = 1f;
         lastMouseMoveNanos = System.nanoTime();
+        toolbarEntryUntil = lastMouseMoveNanos + 2_000_000_000L;
         PacketDistributor.sendToServer(new WatchStatePayload(true));
         if (audioExclusive) AudioExclusive.apply(target);
     }
@@ -430,22 +432,24 @@ public class ImmersiveScreenScreen extends Screen {
         }
 
         // ---- mouse activity / cursor hiding
-        // Ignore 1-px jitter so a resting mouse cannot keep the toolbar visible forever.
-        boolean moved = Math.abs(mouseX - lastMouseX) >= 2 || Math.abs(mouseY - lastMouseY) >= 2;
+        boolean firstFrame = lastMouseX < 0;
+        boolean moved = mouseX != lastMouseX || mouseY != lastMouseY;
         lastMouseX = mouseX;
         lastMouseY = mouseY;
         if (moved) {
             lastMouseMoveNanos = now;
         }
         boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
-        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
-        boolean recentlyMoved = now - lastMouseMoveNanos < 1_500_000_000L;
-        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || recentlyMoved);
-        if (wantToolbar) toolbarVisible = true;
-        if (toolbarVisible) {
-            fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
-            if (fade <= 0f) toolbarVisible = false;
+        // Brief entry hint: show the toolbar when the viewer opens, but once the mouse
+        // leaves the top/bottom bars it hides immediately (same as the original behavior).
+        if (!firstFrame && moved && !nearEdge) {
+            toolbarEntryUntil = 0L;
         }
+        boolean entryShow = now < toolbarEntryUntil;
+        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
+        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow);
+        toolbarVisible = wantToolbar;
+        fade = wantToolbar ? 1f : 0f;
         // hide OS cursor after 1s of stillness in the middle of the screen (and always while observing)
         boolean idle = !nearEdge && openMenu == null && !modalOpen;
         if (observingHold || (idle && now - lastMouseMoveNanos > 1_000_000_000L)) {
