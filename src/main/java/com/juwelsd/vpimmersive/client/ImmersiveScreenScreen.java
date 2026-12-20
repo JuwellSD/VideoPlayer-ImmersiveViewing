@@ -586,7 +586,7 @@ public class ImmersiveScreenScreen extends Screen {
             case "danmaku" -> ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT;
             case "danmaku_settings" -> danmakuPanelOpen ? ACCENT : TEXT;
             case "queue" -> queueOpen ? ACCENT : TEXT;
-            case "video_type", "surface" -> globalLocked ? LOCKED : TEXT;
+            case "surface" -> globalLocked ? LOCKED : TEXT;
             case "audio" -> audioExclusive ? ACCENT : TEXT;
             case "vr_settings" -> vrSettingsOpen ? ACCENT : TEXT;
             default -> TEXT;
@@ -594,7 +594,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private boolean iconLockAffected(String id) {
-        return id.equals("video_type") || id.equals("surface");
+        return id.equals("surface");
     }
 
     private Component iconTitle(String id) {
@@ -1948,6 +1948,12 @@ public class ImmersiveScreenScreen extends Screen {
         int boxH = tooltipLines.size() * lineH + pad * 2 - 2;
         int x = mouseX + 10;
         int y = mouseY - 8;
+        // Keep the tooltip out of the top/bottom bars so it never overlaps their labels or hints.
+        if (mouseY >= height - BOTTOM_BAR_H) {
+            y = height - BOTTOM_BAR_H - boxH - 4;
+        } else if (mouseY <= TOP_BAR_H) {
+            y = TOP_BAR_H + 4;
+        }
         if (x + boxW > width - 4) x = mouseX - boxW - 10;
         if (x < 4) x = 4;
         if (y + boxH > height - 4) y = height - boxH - 4;
