@@ -1,6 +1,7 @@
 package com.juwelsd.vpimmersive.client;
 
 import com.juwelsd.vpimmersive.ImmersiveViewingMod;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -54,6 +55,8 @@ final class VrCompatImpl {
     private static boolean warnedMainTarget;
     private static boolean warnedWorldScreen;
     private static boolean stereoActive;
+    private static java.lang.reflect.Field mainRenderTargetField;
+    private static boolean warnedMainTargetField;
 
     private VrCompatImpl() {}
 
@@ -159,16 +162,44 @@ final class VrCompatImpl {
         }
     }
 
+    /** Minecraft.mainRenderTarget is private; Vanilla RenderType output states bind it via getMainRenderTarget(). */
+    private static void setMainRenderTarget(Minecraft mc, RenderTarget target) {
+        try {
+            if (mainRenderTargetField == null) {
+                java.lang.reflect.Field found = null;
+                try {
+                    found = Minecraft.class.getDeclaredField("mainRenderTarget");
+                } catch (NoSuchFieldException ignored) {
+                    for (java.lang.reflect.Field f : Minecraft.class.getDeclaredFields()) {
+                        if (f.getType() == RenderTarget.class) {
+                            found = f;
+                            break;
+                        }
+                    }
+                }
+                if (found == null) throw new NoSuchFieldException("mainRenderTarget");
+                found.setAccessible(true);
+                mainRenderTargetField = found;
+            }
+            mainRenderTargetField.set(mc, target);
+        } catch (Throwable t) {
+            if (!warnedMainTargetField) {
+                warnedMainTargetField = true;
+                ImmersiveViewingMod.LOGGER.warn("Failed to swap Minecraft.mainRenderTarget for VR offscreen rendering", t);
+            }
+        }
+    }
+
     private static void renderInto(Minecraft mc, TextureTarget target, int w, int h,
                                    VrBridge.MainRenderer renderer, float u1, float u2) {
         Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
-        var oldMainTarget = mc.mainRenderTarget;
+        RenderTarget oldMainTarget = mc.getMainRenderTarget();
         boolean pushed = false;
         try {
             // Vanilla RenderType output states bind Minecraft.mainRenderTarget during setup;
             // temporarily point it at our offscreen target, otherwise the GUI render types
             // re-bind Vivecraft's GUI framebuffer and this target stays cleared black.
-            mc.mainRenderTarget = target;
+            setMainRenderTarget(mc, target);
             target.bindWrite(true);
             target.setClearColor(0.0f, 0.0f, 0.0f, 1.0f);
             target.clear(Minecraft.ON_OSX);
@@ -199,7 +230,7 @@ final class VrCompatImpl {
                     RenderSystem.getModelViewStack().popMatrix();
                     RenderSystem.applyModelViewMatrix();
                 }
-                mc.mainRenderTarget = oldMainTarget;
+                setMainRenderTarget(mc, oldMainTarget);
                 RenderSystem.setProjectionMatrix(oldProjection, VertexSorting.ORTHOGRAPHIC_Z);
                 // restore the GUI target bound by Vivecraft's GUI pass
                 if (oldMainTarget != null) {
