@@ -96,7 +96,7 @@ public class ImmersiveScreenScreen extends Screen {
     private String openMenu = null;
     private int popupX, popupY;
     private int[] popupBounds = null;
-    private final List<int[]> popupRows = new ArrayList<>();
+    private final List<PopupRow> popupRows = new ArrayList<>();
 
     // modal panels
     private boolean danmakuPanelOpen = false;
