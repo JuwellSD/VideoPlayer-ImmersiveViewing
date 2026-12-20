@@ -394,6 +394,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        forceUnmanaged(g);
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         float dt = lastRenderNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastRenderNanos) / 1_000_000_000f);
@@ -2044,6 +2045,29 @@ public class ImmersiveScreenScreen extends Screen {
         tooltipLines.add(Component.literal(text).withStyle(ChatFormatting.WHITE));
     }
 
+    private static java.lang.reflect.Field guiManagedField;
+    private static boolean guiManagedLookupDone;
+
+    /**
+     * Minecraft/NeoForge can render screens in managed GuiGraphics mode, which batches all shapes
+     * before all text and breaks strict layer order (earlier text lands on top of later tooltip boxes).
+     * Force our screen's GuiGraphics to unmanaged mode so every fill/text flushes in call order.
+     */
+    private static void forceUnmanaged(GuiGraphics g) {
+        if (g == null) return;
+        try {
+            if (!guiManagedLookupDone) {
+                guiManagedLookupDone = true;
+                guiManagedField = GuiGraphics.class.getDeclaredField("managed");
+                guiManagedField.setAccessible(true);
+            }
+            if (guiManagedField != null && guiManagedField.getBoolean(g)) {
+                guiManagedField.setBoolean(g, false);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static Object guiBatchApi;
     private static java.lang.reflect.Method guiBatchFlushMethod;
     private static boolean guiBatchLookupDone;
@@ -2079,6 +2103,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (tooltipLines.isEmpty()) return;
         // Flush all normal UI first, then draw the tooltip through an isolated immediate buffer
         // so it is always the topmost layer and can never be covered by earlier UI text.
+        forceUnmanaged(g);
         g.flush();
         if (minecraft != null && minecraft.renderBuffers() != null) {
             minecraft.renderBuffers().bufferSource().endBatch();
@@ -2320,6 +2345,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        forceUnmanaged(g);
         if (observingHold) endObserveLook();
         tooltipLines.clear();
         VrBridge.updateHandPanel();
