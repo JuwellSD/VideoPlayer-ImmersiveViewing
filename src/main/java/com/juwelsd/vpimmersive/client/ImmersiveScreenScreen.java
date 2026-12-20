@@ -17,11 +17,13 @@ import com.github.squi2rel.vp.video.ScreenMetadata;
 import com.github.squi2rel.vp.video.ScreenSurface;
 import com.github.squi2rel.vp.video.VideoScreen;
 import com.juwelsd.vpimmersive.network.WatchStatePayload;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -114,6 +116,8 @@ public class ImmersiveScreenScreen extends Screen {
     private String vrSliderDrag = "";
     private boolean armUiHidden = false;
     private boolean vrScreenHidden = false;
+    /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
+    private boolean localPaused = false;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -218,7 +222,39 @@ public class ImmersiveScreenScreen extends Screen {
         if (minecraft != null) minecraft.setScreen(null);
     }
 
+    /** Pause or resume only this client's decoder and resync progress from the global playback clock on resume. */
+    private void setLocalPaused(boolean paused) {
+        try {
+            ClientVideoScreen playback = target != null ? target.getScreen() : null;
+            IVideoPlayer player = playback != null ? playback.player : null;
+            if (player == null) {
+                localPaused = false;
+                return;
+            }
+            if (paused) {
+                if (!player.canPause()) {
+                    localPaused = false;
+                    return;
+                }
+                player.pause(true);
+                localPaused = true;
+            } else {
+                if (player.canSetProgress() && playback.getStartTime() > 0) {
+                    long synced = Math.max(0L, System.currentTimeMillis() - playback.getStartTime());
+                    long total = player.getTotalProgress();
+                    if (total > 0) synced = Math.min(synced, total);
+                    playback.setProgress(synced);
+                }
+                player.pause(false);
+                localPaused = false;
+            }
+        } catch (Throwable ignored) {
+            localPaused = false;
+        }
+    }
+
     private void finishCleanup() {
+        if (localPaused) setLocalPaused(false);
         observingHold = false;
         VrBridge.exit();
         AudioExclusive.restore();
@@ -475,7 +511,8 @@ public class ImmersiveScreenScreen extends Screen {
         drawIconLock(g, lx, ly, globalLocked ? ACCENT : 0xFF7CFF8A);
         if (lockHover) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), ChatFormatting.YELLOW);
-            addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc").getString(), 220);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc.warn"), ChatFormatting.RED);
         }
 
         // center: screen switcher
@@ -488,7 +525,22 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, "v", sx + sw - 14, sy + 5, TEXT_DIM, true);
         if (swHover) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.screen_select"), ChatFormatting.YELLOW);
-            tooltipLines.add(Component.literal(label).withStyle(ChatFormatting.GRAY));
+            addTooltipLine(Component.literal(label), ChatFormatting.WHITE);
+        }
+
+        // right of the screen switcher: pause this client only
+        int px = pauseButtonX();
+        boolean pauseHover = isInside(mouseX, mouseY, px, sy, BTN, BTN);
+        drawButtonBox(g, px, sy, BTN, pauseHover, localPaused ? 0xFF3A3320 : NODE_BODY);
+        if (localPaused) g.renderOutline(px, sy, BTN, BTN, ACCENT);
+        int pauseColor = localPaused ? ACCENT : (pauseHover ? ACCENT : TEXT);
+        if (localPaused) drawIconPlay(g, px, sy, pauseColor);
+        else drawIconPause(g, px, sy, pauseColor);
+        if (pauseHover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.pause"), ChatFormatting.YELLOW);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn1"), ChatFormatting.RED);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn2"), ChatFormatting.RED);
         }
 
         // right: temporary observe (desktop only; not usable as a 2D overlay in VR)
@@ -499,9 +551,16 @@ public class ImmersiveScreenScreen extends Screen {
             drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
             if (obsHover) {
                 addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe"), ChatFormatting.YELLOW);
-                addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc").getString(), 220);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc2"), ChatFormatting.WHITE);
             }
         }
+    }
+
+    private int pauseButtonX() {
+        String label = target == null || target.name == null ? "" : target.name;
+        int sw = Math.max(110, font.width(label) + 28);
+        return Math.min(width - BTN - 8, (width - sw) / 2 + sw + 6);
     }
 
     // ================================================================ bottom bar
@@ -648,7 +707,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, shortLabel(label) + " " + value, x + 4, y + 2, TEXT_DIM, true);
         if (hover) {
             addTooltip(label.copy(), ChatFormatting.YELLOW);
-            tooltipLines.add(Component.literal(value + "%").withStyle(ChatFormatting.GRAY));
+            addTooltipLine(Component.literal(value + "%"), ChatFormatting.WHITE);
         }
         return x + w + 6;
     }
@@ -665,7 +724,8 @@ public class ImmersiveScreenScreen extends Screen {
             }
             addTooltip(tip, lockAffected && globalLocked ? ChatFormatting.GRAY : ChatFormatting.YELLOW);
             if (id.equals("audio")) {
-                addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc").getString(), 220);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc2"), ChatFormatting.WHITE);
             }
         }
         return x + BTN + 4;
@@ -1400,6 +1460,10 @@ public class ImmersiveScreenScreen extends Screen {
                 popupY = 32;
                 return true;
             }
+            if (isInside((int) mx, (int) my, pauseButtonX(), 10, BTN, BTN)) {
+                setLocalPaused(!localPaused);
+                return true;
+            }
         }
 
         // bottom bar (only if visible/active)
@@ -1919,56 +1983,64 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ tooltips (wrapped, clamped)
 
+    /** Normal single-line tooltip text is always drawn white. */
     private void addTooltip(Component line, ChatFormatting color) {
+        tooltipLines.add(line.copy().withStyle(ChatFormatting.WHITE));
+    }
+
+    /** Explicit colored tooltip line or paragraph. */
+    private void addTooltipLine(Component line, ChatFormatting color) {
         tooltipLines.add(line.copy().withStyle(color));
     }
 
     private void addWrappedTooltip(String text, int maxWidth) {
         if (text == null || text.isEmpty()) return;
-        for (FormattedCharSequence seq : font.split(Component.literal(text), maxWidth)) {
-            StringBuilder sb = new StringBuilder();
-            seq.accept((index, style, codePoint) -> {
-                sb.appendCodePoint(codePoint);
-                return true;
-            });
-            tooltipLines.add(Component.literal(sb.toString()).withStyle(ChatFormatting.GRAY));
-        }
+        tooltipLines.add(Component.literal(text).withStyle(ChatFormatting.WHITE));
     }
 
     private void drawTooltip(GuiGraphics g, int mouseX, int mouseY) {
         if (tooltipLines.isEmpty()) return;
-        // Commit everything drawn so far so no earlier UI text/track can land on top of the tooltip.
+        // Flush all normal UI first, then draw the tooltip through an isolated immediate buffer
+        // so it is always the topmost layer and can never be covered by earlier UI text.
         g.flush();
+        if (minecraft != null && minecraft.renderBuffers() != null) {
+            minecraft.renderBuffers().bufferSource().endBatch();
+        }
         int pad = 4;
         int lineH = font.lineHeight + 2;
+        int maxTextW = Math.min(220, Math.max(80, width - 20));
+        List<FormattedCharSequence> lines = new ArrayList<>();
+        for (Component paragraph : tooltipLines) lines.addAll(font.split(paragraph, maxTextW));
+        if (lines.isEmpty()) {
+            tooltipLines.clear();
+            return;
+        }
         int maxW = 0;
-        for (Component c : tooltipLines) maxW = Math.max(maxW, font.width(c));
-        maxW = Math.min(maxW, Math.max(60, width - 20));
+        for (FormattedCharSequence seq : lines) maxW = Math.max(maxW, font.width(seq));
         int boxW = maxW + pad * 2;
-        int boxH = tooltipLines.size() * lineH + pad * 2 - 2;
+        int boxH = lines.size() * lineH + pad * 2 - 2;
         int x = mouseX + 10;
         int y = mouseY - 8;
-        // Keep the tooltip out of the top/bottom bars so it never overlaps their labels or hints.
-        if (mouseY >= height - BOTTOM_BAR_H) {
-            y = height - BOTTOM_BAR_H - boxH - 4;
-        } else if (mouseY <= TOP_BAR_H) {
-            y = TOP_BAR_H + 4;
-        }
         if (x + boxW > width - 4) x = mouseX - boxW - 10;
         if (x < 4) x = 4;
         if (y + boxH > height - 4) y = height - boxH - 4;
         if (y < 4) y = 4;
-        g.fill(x, y, x + boxW, y + boxH, 0xFF100010);
-        g.renderOutline(x, y, boxW, boxH, 0xFF5000FF);
-        g.flush();
-        int ty = y + pad;
-        for (Component c : tooltipLines) {
-            String s = c.getString();
-            String clipped = font.width(s) > maxW ? font.plainSubstrByWidth(s, maxW) : s;
-            g.drawString(font, clipped, x + pad, ty, 0xFFFFFFFF, false);
-            ty += lineH;
+        ByteBufferBuilder tipBuffer = new ByteBufferBuilder(256);
+        try {
+            MultiBufferSource.BufferSource tipSource = MultiBufferSource.immediate(tipBuffer);
+            GuiGraphics tip = new GuiGraphics(minecraft, tipSource);
+            tip.fill(x, y, x + boxW, y + boxH, 0xFF100010);
+            tip.renderOutline(x, y, boxW, boxH, 0xFF5000FF);
+            tip.flush();
+            int ty = y + pad;
+            for (FormattedCharSequence seq : lines) {
+                tip.drawString(font, seq, x + pad, ty, 0xFFFFFFFF, false);
+                ty += lineH;
+            }
+            tip.flush();
+        } finally {
+            tipBuffer.close();
         }
-        g.flush();
         tooltipLines.clear();
     }
 
@@ -1984,6 +2056,20 @@ public class ImmersiveScreenScreen extends Screen {
         g.fill(cx - 3, y + 4, cx + 3, y + 8, color);
         g.fill(cx - 4, y + 8, cx + 4, y + 14, color);
         g.fill(cx - 1, y + 10, cx + 1, y + 12, 0xFF10151F);
+    }
+
+    private void drawIconPause(GuiGraphics g, int x, int y, int color) {
+        int cx = x + BTN / 2, cy = y + BTN / 2;
+        g.fill(cx - 4, cy - 5, cx - 1, cy + 5, color);
+        g.fill(cx + 1, cy - 5, cx + 4, cy + 5, color);
+    }
+
+    private void drawIconPlay(GuiGraphics g, int x, int y, int color) {
+        int cx = x + BTN / 2, cy = y + BTN / 2;
+        g.fill(cx - 4, cy - 5, cx - 2, cy + 5, color);
+        g.fill(cx - 2, cy - 3, cx, cy + 3, color);
+        g.fill(cx, cy - 2, cx + 2, cy + 2, color);
+        g.fill(cx + 2, cy - 1, cx + 4, cy + 1, color);
     }
 
     private void drawIconEye(GuiGraphics g, int x, int y, int color) {
