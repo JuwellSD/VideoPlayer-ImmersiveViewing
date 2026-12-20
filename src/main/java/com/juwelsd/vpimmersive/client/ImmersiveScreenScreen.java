@@ -527,7 +527,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (hover) {
             Component tip = title.copy();
             if (lockAffected && globalLocked) {
-                tip.append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
+                tip = Component.empty().append(tip).append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
             }
             addTooltip(tip, lockAffected && globalLocked ? ChatFormatting.GRAY : ChatFormatting.YELLOW);
             if (id.equals("audio")) {
@@ -889,7 +889,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, label, x + 4, y + 2, TEXT, true);
     }
 
-    private int drawChoiceButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label, boolean selected) {
+    private boolean drawChoiceButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label, boolean selected) {
         boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
         drawButtonBox(g, x, y, w, hover, selected ? 0xFF3A3320 : NODE_BODY);
         if (selected) g.renderOutline(x, y, w, BTN, ACCENT);
