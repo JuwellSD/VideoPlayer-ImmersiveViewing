@@ -6,8 +6,12 @@
     "S S"
   ],
   "key": {
-    "G": "#minecraft:glass_panes",
-    "S": "minecraft:stick"
+    "G": {
+      "tag": "minecraft:glass_panes"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
   },
   "result": {
     "count": 1,

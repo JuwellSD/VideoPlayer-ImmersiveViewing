@@ -11,65 +11,104 @@ import com.github.squi2rel.vp.permission.VideoPermissionAction;
 import com.github.squi2rel.vp.provider.VideoInfo;
 import com.github.squi2rel.vp.video.ClientVideoArea;
 import com.github.squi2rel.vp.video.ClientVideoScreen;
+import com.github.squi2rel.vp.video.IVideoPlayer;
 import com.github.squi2rel.vp.video.MetaValue;
 import com.github.squi2rel.vp.video.ScreenMetadata;
 import com.github.squi2rel.vp.video.ScreenSurface;
 import com.github.squi2rel.vp.video.VideoScreen;
-import com.juwelsd.vpimmersive.item.ModItems;
 import com.juwelsd.vpimmersive.network.WatchStatePayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.narration.NarratedElementType;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
- * Fullscreen immersive viewer. Draws the watched screen's texture (with danmaku / subtitles previews),
- * top and bottom auto-hiding toolbars, a global lock, screen switcher and temporary observation.
+ * Fullscreen immersive viewer: video + danmaku/subtitle previews, auto-hiding top/bottom
+ * toolbars, global lock, screen switcher, temporary observation, queue window and an
+ * in-place danmaku settings panel.
  */
 public class ImmersiveScreenScreen extends Screen {
+    // ---- layout constants
     private static final int TOP_BAR_H = 60;
     private static final int BOTTOM_BAR_H = 86;
     private static final int BTN = 18;
-    private static final int PANEL_BG = 0xD0101520;
+    private static final int ROW_Y_OFFSET = 30;
+    private static final int PROGRESS_X = 12;
+    private static final int PROGRESS_W_MARGIN = 150;
+    private static final int SLIDER_VOL_W = 70;
+    private static final int SLIDER_BRI_W = 60;
+
+    // ---- panel palette (matches base VpUiTheme)
+    private static final int PANEL_BG = 0xE0101520;
     private static final int PANEL_BORDER = 0xFF4B5D78;
+    private static final int NODE_BODY = 0xFF1A2230;
+    private static final int SELECTED_BG = 0xFF2B3A55;
     private static final int TEXT = 0xFFF6F7FB;
     private static final int TEXT_DIM = 0xFF8A96A8;
     private static final int ACCENT = 0xFFFFCC55;
     private static final int LOCKED = 0xFF55606E;
+    private static final int TRACK = 0xFF2A3345;
+
+    // ---- danmaku settings (mirrors base VideoManagementScreen)
+    private static final int[] DANMAKU_RANGE_OPTIONS = {25, 50, 75, 100};
+    private static final String[] DANMAKU_SPEED_KEYS = {
+            "gui.videoplayer_immersiveviewing.danmaku.speed.slowest",
+            "gui.videoplayer_immersiveviewing.danmaku.speed.slow",
+            "gui.videoplayer_immersiveviewing.danmaku.speed.medium",
+            "gui.videoplayer_immersiveviewing.danmaku.speed.fast",
+            "gui.videoplayer_immersiveviewing.danmaku.speed.fastest"
+    };
+    private static final String[] DANMAKU_DENSITY_KEYS = {
+            "gui.videoplayer_immersiveviewing.danmaku.density.normal",
+            "gui.videoplayer_immersiveviewing.danmaku.density.more",
+            "gui.videoplayer_immersiveviewing.danmaku.density.overlap"
+    };
+
+    private static final String[] ICON_IDS = {"quality", "danmaku", "danmaku_settings", "cc", "manage", "queue", "video_type", "surface", "fit", "audio"};
 
     private final ClientVideoScreen target;
     private final ClientVideoArea area;
 
     private boolean globalLocked = true;
-    private boolean observeHover = false;
     private boolean observingHold = false;
     private boolean audioExclusive;
     private boolean toolbarVisible = false;
-    private long lastMouseMove;
+    private float fade;
+    private long lastRenderNanos;
+    private long lastMouseMoveNanos;
     private double lastMouseX = -1, lastMouseY = -1;
     private boolean cursorHidden = false;
-    private long lastRenderNanos;
-    private float fade;
 
-    private String openMenu = null;      // which popup is open
-    private float popupX, popupY;
-    private double dragProgress = -1;
-    private long previewProgress = -1;
+    // popup menu
+    private String openMenu = null;
+    private int popupX, popupY;
+    private int[] popupBounds = null;
+
+    // modal panels
+    private boolean danmakuPanelOpen = false;
+    private int dmX, dmY, dmW, dmH;
+    private String dmSliderDrag = "";
+
+    private boolean queueOpen = false;
+    private int qX, qY, qW, qH;
+    private EditBox queueInput;
+    private int queueScroll = 0;
+
+    // progress dragging
+    private double dragProgressMs = -1;
+
+    // tooltip
+    private final List<Component> tooltipLines = new ArrayList<>();
 
     private boolean closing = false;
 
@@ -89,6 +128,8 @@ public class ImmersiveScreenScreen extends Screen {
         ClientState.setActiveScreen(this);
         globalLocked = true;
         openMenu = null;
+        danmakuPanelOpen = false;
+        queueOpen = false;
         PacketDistributor.sendToServer(new WatchStatePayload(true));
         if (audioExclusive) AudioExclusive.apply(target);
     }
@@ -105,11 +146,34 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == 256) { // GLFW_KEY_ESCAPE
+            if (queueOpen && queueInput != null && queueInput.isFocused()) {
+                queueInput.setFocused(false);
+                return true;
+            }
+            if (danmakuPanelOpen) {
+                danmakuPanelOpen = false;
+                return true;
+            }
+            if (openMenu != null) {
+                openMenu = null;
+                return true;
+            }
             closeViewer(false);
             return true;
         }
+        if (queueOpen && queueInput != null && queueInput.isFocused()) {
+            if (queueInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (queueOpen && queueInput != null && queueInput.isFocused()) {
+            if (queueInput.charTyped(codePoint, modifiers)) return true;
+        }
+        return super.charTyped(codePoint, modifiers);
     }
 
     @Override
@@ -138,7 +202,9 @@ public class ImmersiveScreenScreen extends Screen {
         ClientState.setActiveScreen(null);
         PacketDistributor.sendToServer(new WatchStatePayload(false));
         try {
-            if (cursorHidden && minecraft != null) GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+            if (minecraft != null && minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
+                minecraft.mouseHandler.releaseMouse();
+            }
         } catch (Throwable ignored) {
         }
         cursorHidden = false;
@@ -146,11 +212,12 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void switchTarget(ClientVideoScreen next, ClientVideoArea nextArea) {
         if (next == null || next == target) return;
-        var screen = new ImmersiveScreenScreen(next, nextArea);
-        minecraft.setScreen(screen);
+        closing = true;
+        finishCleanup();
+        minecraft.setScreen(new ImmersiveScreenScreen(next, nextArea));
     }
 
-    // ---------------------------------------------------------------- rendering
+    // ================================================================ render
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
@@ -158,77 +225,76 @@ public class ImmersiveScreenScreen extends Screen {
         long now = System.nanoTime();
         float dt = lastRenderNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastRenderNanos) / 1_000_000_000f);
         lastRenderNanos = now;
+        tooltipLines.clear();
 
-        // Validity checks (screen removed / left area / dead)
-        if (mc.player == null || target == null || !VideoPlayerClient.screens.contains(target) || target.area == null || !(target.area instanceof ClientVideoArea ca) || ca.removed) {
+        // ---- validity
+        if (mc.player == null || target == null || !VideoPlayerClient.screens.contains(target) || !(target.area instanceof ClientVideoArea ca)) {
             closeViewer(true);
             return;
         }
-        if (AudioExclusive.isActive() && area != null && area != target.area) {
+        if (ca.removed) {
+            closeViewer(true);
+            return;
+        }
+        if (area != null && area != target.area && AudioExclusive.isActive()) {
             AudioExclusive.apply(target);
         }
 
-        // Hover/observe detection
-        boolean mouseNearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
-        observeHover = isInside(mouseX, mouseY, width - BTN - 8, 8 + 2, BTN, BTN);
-        boolean wantShow = !observingHold && (mouseNearEdge || openMenu != null);
-        if (wantShow) {
-            toolbarVisible = true;
-        }
-        if (toolbarVisible) {
-            fade = Math.min(1f, fade + dt * 4f);
-            if (!wantShow) {
-                fade -= dt * 2.5f;
-                if (fade <= 0f) {
-                    fade = 0f;
-                    toolbarVisible = false;
-                }
-            }
+        // ---- input focus bookkeeping (screens do not grab the mouse)
+        if (mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed() && !observingHold) {
+            mc.mouseHandler.releaseMouse();
         }
 
-        // Mouse cursor auto-hide when idle outside bars for >1s
+        // ---- mouse activity / cursor hiding
         if (mouseX != lastMouseX || mouseY != lastMouseY) {
             lastMouseX = mouseX;
             lastMouseY = mouseY;
-            lastMouseMove = now;
-            showCursor();
-        } else if (!mouseNearEdge && openMenu == null && !observingHold && now - lastMouseMove > 1_000_000_000L) {
-            hideCursor();
+            lastMouseMoveNanos = now;
+        }
+        boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
+        boolean modalOpen = danmakuPanelOpen || queueOpen;
+        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null);
+        if (wantToolbar) toolbarVisible = true;
+        if (toolbarVisible) {
+            fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
+            if (fade <= 0f) toolbarVisible = false;
+        }
+        // hide OS cursor after 1s of stillness in the middle of the screen
+        boolean idle = !nearEdge && !observingHold && openMenu == null && !modalOpen && queueInput == null;
+        if (idle && now - lastMouseMoveNanos > 1_000_000_000L) {
+            setCursorHidden(true);
         } else {
-            showCursor();
+            setCursorHidden(false);
         }
 
+        // ---- fullscreen observation mode: show captured world instead of video
         if (observingHold) {
-            // Full-screen world observation: draw the captured first-person view (screen effectively becomes transparent).
-            g.fill(0, 0, width, height, 0xFF000000);
-            CameraFovCompat.drawFullscreen(g, width, height);
-            g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe").getString() + "（松开左键返回）", width / 2, 12, 0xFFFFCC55);
+            drawObservationFull(g);
             return;
         }
 
-        // --- Video ---
+        // ---- video + overlays
         drawVideo(g);
 
-        // --- Toolbars ---
-        if (fade > 0.02f) {
+        if (fade > 0.02f && !modalOpen) {
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
+            if (openMenu != null) drawPopup(g, mouseX, mouseY);
         }
-        if (openMenu != null && fade > 0.02f) {
-            drawPopup(g, mouseX, mouseY);
+        if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
+        if (queueOpen) drawQueueWindow(g, mouseX, mouseY);
+
+        // ---- observe mini window (hover)
+        if (danmakuPanelOpen || queueOpen) {
+            // no mini window while a modal panel is open
+        } else if (isInside(mouseX, mouseY, width - BTN - 8, 10, BTN, BTN) && !observingHold) {
+            drawObserveMini(g);
         }
 
-        // --- Observe hover mini window (top-left) ---
-        if (observeHover && !observingHold) {
-            drawObserveHint(g);
-        }
-
-        // --- Tooltip for hovered button ---
-        drawHoverTooltip(g, mouseX, mouseY);
+        drawTooltip(g, mouseX, mouseY);
     }
 
     private void drawVideo(GuiGraphics g) {
-        // Black background
         g.fill(0, 0, width, height, 0xFF000000);
         int texId = target.displayTextureId();
         if (texId < 0) return;
@@ -236,13 +302,9 @@ public class ImmersiveScreenScreen extends Screen {
         int th = Math.max(1, target.displayTextureHeight());
         float aspect = tw / (float) th;
 
-        boolean stretch = fitStretch();
-        int drawW, drawH, drawX, drawY;
-        if (stretch) {
-            drawW = width;
-            drawH = height;
-            drawX = 0;
-            drawY = 0;
+        int drawX, drawY, drawW, drawH;
+        if (fitStretch()) {
+            drawX = 0; drawY = 0; drawW = width; drawH = height;
         } else {
             drawW = width;
             drawH = Math.round(width / aspect);
@@ -255,12 +317,10 @@ public class ImmersiveScreenScreen extends Screen {
         }
 
         float u2 = target.stereo3d ? 0.5f : 1f;
-        float brightness = Math.max(0f, Math.min(1f, VideoPlayerClient.config == null ? 1f : VideoPlayerClient.config.brightness / 100f));
-        int br = (int) (brightness * 255);
+        float brightness = VideoPlayerClient.config == null ? 1f : Mth.clamp(VideoPlayerClient.config.brightness / 100f, 0f, 1f);
+        int br = (int) (brightness * 255f);
         int color = 0xFF000000 | (br << 16) | (br << 8) | br;
         ScreenRenderer.drawGuiTexturedQuad(g, ScreenRenderer.textureIdentifier(texId), drawX, drawY, drawX + drawW, drawY + drawH, 0f, u2, 0f, 1f, color);
-
-        // Danmaku + CC subtitle previews
         try {
             ClientDanmakuRenderer.drawPreview(g, target, drawX, drawY, drawW, drawH);
             ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
@@ -268,11 +328,17 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
+    private void drawObservationFull(GuiGraphics g) {
+        // The main framebuffer has already been copied into WorldCapture before this overlay is drawn.
+        g.fill(0, 0, width, height, 0xFF000000);
+        WorldCapture.drawFlipped(g, 0, 0, width, height);
+        g.fill(0, 0, width, 22, 0x90000000);
+        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint"), width / 2, 7, ACCENT);
+    }
+
     private boolean fitStretch() {
-        String server = currentServerKey();
-        Boolean override = ClientConfig.get().fitOverride(ClientConfig.key(server, target.area.dim, target.area.name, target.name));
-        if (override != null) return override;
-        return target.fill;
+        Boolean override = ClientConfig.get().fitOverride(ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name));
+        return override != null ? override : target.fill;
     }
 
     private static String currentServerKey() {
@@ -280,148 +346,217 @@ public class ImmersiveScreenScreen extends Screen {
         return mc.getCurrentServer() == null ? "singleplayer" : mc.getCurrentServer().ip;
     }
 
-    // ---------------------------------------------------------------- top bar
+    // ================================================================ top bar
+
+    private int lockButtonX() {
+        return 8;
+    }
+
+    private int observeButtonX() {
+        return width - BTN - 8;
+    }
 
     private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
-        int alpha = (int) (fade * 255);
-        g.fill(0, 0, width, TOP_BAR_H, withAlpha(PANEL_BG, (int) (0xD0 * fade)));
-        g.fill(0, TOP_BAR_H - 1, width, TOP_BAR_H, withAlpha(PANEL_BORDER, alpha));
+        g.fill(0, 0, width, TOP_BAR_H, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
+        g.fill(0, TOP_BAR_H - 1, width, TOP_BAR_H, withAlpha(PANEL_BORDER, (int) (255 * fade)));
 
-        // Left: global lock
-        int lockX = 8, lockY = 10;
-        boolean lockHover = isInside(mouseX, mouseY, lockX, lockY, BTN, BTN);
-        int lockColor = globalLocked ? 0xFFFFCC55 : 0xFF7CFF8A;
-        drawButtonBox(g, lockX, lockY, lockHover, globalLocked ? 0xFF2A2F3A : 0xFF1E3A2C);
-        drawIconLock(g, lockX, lockY, lockColor);
-        if (lockHover) hoverTooltip = tooltipSimple(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"),
-                Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), mouseX, mouseY);
+        // left: global lock
+        int lx = lockButtonX(), ly = 10;
+        boolean lockHover = isInside(mouseX, mouseY, lx, ly, BTN, BTN);
+        drawButtonBox(g, lx, ly, BTN, lockHover, globalLocked ? 0xFF2A2F3A : 0xFF1E3A2C);
+        drawIconLock(g, lx, ly, globalLocked ? ACCENT : 0xFF7CFF8A);
+        if (lockHover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), ChatFormatting.YELLOW);
+            addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc").getString(), 220);
+        }
 
-        // Center: screen switcher dropdown
-        String label = target.name;
+        // center: screen switcher
+        String label = target.name == null ? "" : target.name;
         int sw = Math.max(110, font.width(label) + 28);
         int sx = (width - sw) / 2, sy = 10;
         boolean swHover = isInside(mouseX, mouseY, sx, sy, sw, BTN);
-        drawButtonBox(g, sx, sy, sw, swHover, openMenu != null && openMenu.equals("switch") ? 0xFF2B3A55 : 0xFF1A2230);
+        drawButtonBox(g, sx, sy, sw, swHover, openMenu != null && openMenu.equals("switch") ? SELECTED_BG : NODE_BODY);
         g.drawString(font, label, sx + 10, sy + 5, TEXT, true);
-        g.drawString(font, "▾", sx + sw - 14, sy + 5, TEXT_DIM, true);
-        if (swHover) hoverTooltip = tooltipSimple(Component.translatable("gui.videoplayer_immersiveviewing.screen_select"), Component.literal(target.name), mouseX, mouseY);
+        g.drawString(font, "v", sx + sw - 14, sy + 5, TEXT_DIM, true);
+        if (swHover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.screen_select"), ChatFormatting.YELLOW);
+            tooltipLines.add(Component.literal(label).withStyle(ChatFormatting.GRAY));
+        }
 
-        // Right: temporary observe
-        int obsX = width - BTN - 8, obsY = 10;
-        boolean obsHover = isInside(mouseX, mouseY, obsX, obsY, BTN, BTN);
-        drawButtonBox(g, obsX, obsY, obsHover, 0xFF1A2230);
-        drawIconEye(g, obsX, obsY, obsHover ? ACCENT : TEXT);
-        if (obsHover) hoverTooltip = tooltipSimple(Component.translatable("gui.videoplayer_immersiveviewing.observe"),
-                Component.translatable("gui.videoplayer_immersiveviewing.observe.desc"), mouseX, mouseY);
+        // right: temporary observe
+        int ox = observeButtonX(), oy = 10;
+        boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
+        drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
+        drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
+        if (obsHover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe"), ChatFormatting.YELLOW);
+            addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc").getString(), 220);
+        }
     }
 
-    // ---------------------------------------------------------------- bottom bar
+    // ================================================================ bottom bar
 
     private void drawBottomBar(GuiGraphics g, int mouseX, int mouseY) {
-        int alpha = (int) (fade * 255);
         int top = height - BOTTOM_BAR_H;
-        int barAlpha = (int) (0xD0 * fade);
-        g.fillGradient(0, top, width, height, 0x00000000, withAlpha(PANEL_BG, barAlpha));
-        g.fill(0, top, width, top + 1, withAlpha(PANEL_BORDER, alpha));
+        g.fillGradient(0, top, width, height, 0x00000000, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
+        g.fill(0, top, width, top + 1, withAlpha(PANEL_BORDER, (int) (255 * fade)));
 
-        // Progress bar row
         ClientVideoScreen playback = target.getScreen();
-        long prog = playback != null && playback.player != null ? playback.player.getProgress() : 0;
-        long total = playback != null && playback.player != null ? playback.player.getTotalProgress() : 0;
-        int px = 12, pw = width - 150, py = top + 10;
-        if (dragProgress >= 0) prog = (long) dragProgress;
+        IVideoPlayer player = playback != null ? playback.player : null;
+        long prog;
+        long total;
+        if (dragProgressMs >= 0) {
+            prog = (long) dragProgressMs;
+            total = player != null ? Math.max(0, player.getTotalProgress()) : 0;
+        } else {
+            prog = player != null ? Math.max(0, player.getProgress()) : 0;
+            total = player != null ? Math.max(0, player.getTotalProgress()) : 0;
+        }
         boolean seekable = canSeek(playback);
-        int barBg = seekable && !globalLocked ? 0xFF2A3345 : 0xFF252A33;
+        int px = PROGRESS_X, pw = Math.max(80, width - PROGRESS_W_MARGIN), py = top + 12;
+        int barBg = seekable ? TRACK : 0xFF252A33;
         int barFg = seekable && !globalLocked ? ACCENT : LOCKED;
         g.fill(px, py, px + pw, py + 4, barBg);
-        float ratio = total > 0 ? Math.max(0f, Math.min(1f, prog / (float) total)) : 0f;
-        g.fill(px, py, px + Math.round(pw * ratio), py + 4, barFg);
-        // knob
-        int kx = px + Math.round(pw * ratio);
+        float ratio = total > 0 ? Mth.clamp(prog / (float) total, 0f, 1f) : 0f;
+        int fillW = Math.round(pw * ratio);
+        g.fill(px, py, px + fillW, py + 4, barFg);
+        int kx = px + fillW;
         g.fill(kx - 2, py - 2, kx + 2, py + 6, 0xFFFFFFFF);
-        g.drawString(font, formatTime(prog) + " / " + formatTime(total), px + pw + 8, py - 4, TEXT_DIM, true);
 
-        // Buttons row
-        int rowY = top + 30;
+        // time + lock hint (right of progress bar)
+        int timeX = px + pw + 8;
+        g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
+        if (globalLocked && seekable) {
+            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint"), timeX, py + 10, ACCENT, true);
+        }
+
+        int rowY = top + ROW_Y_OFFSET;
         int bx = 12;
-        // Volume slider (personal)
-        bx = drawSlider(g, bx, rowY, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.volume"), VolumeCompat.get(playback), 70, v -> {
+        bx = drawSlider(g, bx, rowY, SLIDER_VOL_W, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.volume"), VolumeCompat.get(playback), v -> {
             ClientVideoScreen cur = target.getScreen();
             if (cur != null) VolumeCompat.set(cur, v);
-        }, false);
+        });
+        bx = drawSlider(g, bx, rowY, SLIDER_BRI_W, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.brightness"), VideoPlayerClient.config == null ? 100 : VideoPlayerClient.config.brightness, v -> {
+            if (VideoPlayerClient.config != null) VideoPlayerClient.config.brightness = Mth.clamp(v, 0, 100);
+        });
 
-        // Brightness slider
-        bx = drawSlider(g, bx, rowY, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.brightness"), VideoPlayerClient.config == null ? 100 : VideoPlayerClient.config.brightness, 60, v -> {
-            if (VideoPlayerClient.config != null) VideoPlayerClient.config.brightness = v;
-        }, false);
-
-        // Icon buttons
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "quality", 0, !isLockedRelevant("quality") || !globalLocked ? 0xFFFFFFFF : LOCKED, false, Component.translatable("gui.videoplayer_immersiveviewing.quality"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "danmaku", 1, ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM, false, Component.translatable("gui.videoplayer_immersiveviewing.danmaku"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "danmaku_settings", 2, TEXT, false, Component.translatable("gui.videoplayer_immersiveviewing.danmaku_settings"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "cc", 3, TEXT, false, Component.translatable("gui.videoplayer_immersiveviewing.cc"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "manage", 4, TEXT, false, Component.translatable("gui.videoplayer_immersiveviewing.play_manage"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "video_type", 5, globalLocked ? LOCKED : TEXT, true, Component.translatable("gui.videoplayer_immersiveviewing.video_type"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "surface", 6, globalLocked ? LOCKED : TEXT, true, Component.translatable("gui.videoplayer_immersiveviewing.surface"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "fit", 7, TEXT, false, Component.translatable("gui.videoplayer_immersiveviewing.fit"));
-        bx = drawIconButton(g, bx, rowY, mouseX, mouseY, "audio", 8, audioExclusive ? ACCENT : TEXT_DIM, false, Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive"));
+        int[] colors = {
+                globalLocked ? LOCKED : TEXT,                                  // quality (only screen limit locked; local not)
+                ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM, // danmaku
+                danmakuPanelOpen ? ACCENT : TEXT,                              // danmaku settings
+                TEXT,                                                          // cc
+                TEXT,                                                          // manage
+                queueOpen ? ACCENT : TEXT,                                     // queue
+                globalLocked ? LOCKED : TEXT,                                  // video type
+                globalLocked ? LOCKED : TEXT,                                  // surface
+                TEXT,                                                          // fit
+                audioExclusive ? ACCENT : TEXT_DIM                             // audio
+        };
+        boolean[] lockAffected = {false, false, false, false, false, false, true, true, false, false};
+        for (int i = 0; i < ICON_IDS.length; i++) {
+            String id = ICON_IDS[i];
+            bx = drawIconButton(g, bx, rowY, mouseX, mouseY, id, i, colors[i], lockAffected[i], iconTitle(id));
+        }
     }
 
-    private int drawSlider(GuiGraphics g, int x, int y, int mouseX, int mouseY, Component label, int value, int w, IntConsumer setter, boolean locked) {
+    private Component iconTitle(String id) {
+        return switch (id) {
+            case "quality" -> Component.translatable("gui.videoplayer_immersiveviewing.quality");
+            case "danmaku" -> Component.translatable("gui.videoplayer_immersiveviewing.danmaku");
+            case "danmaku_settings" -> Component.translatable("gui.videoplayer_immersiveviewing.danmaku_settings");
+            case "cc" -> Component.translatable("gui.videoplayer_immersiveviewing.cc");
+            case "manage" -> Component.translatable("gui.videoplayer_immersiveviewing.play_manage");
+            case "queue" -> Component.translatable("gui.videoplayer_immersiveviewing.queue");
+            case "video_type" -> Component.translatable("gui.videoplayer_immersiveviewing.video_type");
+            case "surface" -> Component.translatable("gui.videoplayer_immersiveviewing.surface");
+            case "fit" -> Component.translatable("gui.videoplayer_immersiveviewing.fit");
+            case "audio" -> Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive");
+            default -> Component.empty();
+        };
+    }
+
+    private boolean isSliderDragging(Component label) {
+        return (SLIDER_VOL_W + "|" + label.getString()).equals(currentSliderKey());
+    }
+
+    private static String sliderKey(int width, Component label) {
+        return width + "|" + label.getString();
+    }
+
+    /** Holds the slider currently being dragged: "width|label". */
+    private String draggingSlider = "";
+
+    private String currentSliderKey() {
+        return draggingSlider;
+    }
+
+    private int drawSlider(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label, int value, IntConsumer setter) {
+        String key = sliderKey(w, label);
         boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
-        if (hover && dragSliderId.equals(label.getString())) {
+        if (!draggingSlider.isEmpty() && draggingSlider.equals(key)) {
             float r = Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f);
-            setter.accept(Math.round(r * 100));
-            value = Math.round(Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f) * 100);
+            int nv = Math.round(r * 100f);
+            setter.accept(nv);
+            value = nv;
         }
-        drawButtonBox(g, x, y, hover, 0xFF1A2230);
-        g.fill(x + 2, y + BTN / 2 - 1, x + w - 2, y + BTN / 2 + 1, 0xFF2A3345);
-        int fill = x + 2 + Math.round((w - 4) * Math.max(0, Math.min(100, value)) / 100f);
-        g.fill(x + 2, y + BTN / 2 - 1, fill, y + BTN / 2 + 1, locked ? LOCKED : ACCENT);
-        g.drawString(font, shortLabel(label) + " " + value, x + 4, y - 10, TEXT_DIM, true);
-        if (hover) hoverTooltip = tooltipSimple(label, Component.literal(value + "%"), mouseX, mouseY);
+        drawButtonBox(g, x, y, w, hover, NODE_BODY);
+        int trackX = x + 4, trackY = y + BTN - 6, trackW = w - 8;
+        g.fill(trackX, trackY, trackX + trackW, trackY + 2, TRACK);
+        int fill = Math.round(trackW * Mth.clamp(value, 0, 100) / 100f);
+        g.fill(trackX, trackY, trackX + fill, trackY + 2, ACCENT);
+        int knob = trackX + Mth.clamp(fill, 0, trackW) - 2;
+        g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
+        g.drawString(font, shortLabel(label) + " " + value, x + 4, y + 2, TEXT_DIM, true);
+        if (hover) {
+            addTooltip(label.copy(), ChatFormatting.YELLOW);
+            tooltipLines.add(Component.literal(value + "%").withStyle(ChatFormatting.GRAY));
+        }
         return x + w + 6;
     }
 
-    private int drawIconButton(GuiGraphics g, int x, int y, int mouseX, int mouseY, String id, int icon, int color, boolean affectedByLock, Component title) {
+    private int drawIconButton(GuiGraphics g, int x, int y, int mouseX, int mouseY, String id, int icon, int color, boolean lockAffected, Component title) {
         boolean hover = isInside(mouseX, mouseY, x, y, BTN, BTN);
-        boolean selected = openMenu != null && openMenu.equals(id);
-        drawButtonBox(g, x, y, hover || selected, selected ? 0xFF2B3A55 : 0xFF1A2230);
+        boolean selected = (openMenu != null && openMenu.equals(id)) || (id.equals("danmaku_settings") && danmakuPanelOpen) || (id.equals("queue") && queueOpen);
+        drawButtonBox(g, x, y, BTN, hover || selected, selected ? SELECTED_BG : NODE_BODY);
         drawIcon(g, x, y, icon, color);
         if (hover) {
-            Component tip = title;
-            if (affectedByLock && globalLocked) {
-                tip = title.copy().append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
+            Component tip = title.copy();
+            if (lockAffected && globalLocked) {
+                tip.append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
             }
-            hoverTooltip = tooltipSimple(tip, null, mouseX, mouseY);
+            addTooltip(tip, lockAffected && globalLocked ? ChatFormatting.GRAY : ChatFormatting.YELLOW);
+            if (id.equals("audio")) {
+                addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc").getString(), 220);
+            }
         }
         return x + BTN + 4;
     }
 
-    // ---------------------------------------------------------------- popup menus
+    // ================================================================ popups
 
     private void drawPopup(GuiGraphics g, int mouseX, int mouseY) {
         if (openMenu == null) return;
         List<MenuItem> items = menuItems(openMenu);
         if (items.isEmpty()) {
             openMenu = null;
+            popupBounds = null;
             return;
         }
         int itemH = 18;
-        int w = Math.max(130, items.stream().mapToInt(i -> font.width(i.label()) + 16).max().orElse(130));
+        int w = Math.max(130, items.stream().mapToInt(i -> font.width(i.label()) + 18).max().orElse(130));
         int h = items.size() * itemH + 6;
-        int x = Mth.clamp((int) popupX, 4, width - w - 4);
-        int y = Mth.clamp((int) popupY, TOP_BAR_H + 4, height - BOTTOM_BAR_H - h - 4);
+        int x = Mth.clamp(popupX, 4, Math.max(4, width - w - 4));
+        int y = Mth.clamp(popupY, TOP_BAR_H + 4, Math.max(TOP_BAR_H + 4, height - BOTTOM_BAR_H - h - 4));
         g.fill(x, y, x + w, y + h, 0xF0101520);
         g.renderOutline(x, y, w, h, PANEL_BORDER);
         for (int i = 0; i < items.size(); i++) {
             MenuItem item = items.get(i);
             int iy = y + 3 + i * itemH;
-            boolean hover = isInside(mouseX, mouseY, x, y + 3, w, h - 6) && mouseY >= iy && mouseY < iy + itemH;
-            if (hover) g.fill(x + 1, iy, x + w - 1, iy + itemH, 0xFF2B3A55);
+            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= iy && mouseY < iy + itemH;
+            if (hover) g.fill(x + 1, iy, x + w - 1, iy + itemH, SELECTED_BG);
             int color = item.disabled() ? LOCKED : (item.selected() ? ACCENT : TEXT);
             g.drawString(font, item.label(), x + 8, iy + 5, color, true);
-            if (item.selected() && !item.disabled()) g.drawString(font, "✓", x + w - 12, iy + 5, ACCENT, true);
+            if (item.selected() && !item.disabled()) g.drawString(font, "*", x + w - 10, iy + 5, ACCENT, true);
         }
         popupBounds = new int[]{x, y, w, h, itemH, items.size()};
     }
@@ -434,18 +569,18 @@ public class ImmersiveScreenScreen extends Screen {
                 if (area != null) {
                     for (ClientVideoScreen s : ScreenLookup.screensIn(area)) {
                         boolean playing = s.player != null && s.getScreen() != null && s.getScreen().player != null;
-                        String label = s.name + (playing ? " ●" : " ○");
+                        String label = (s.name == null ? "" : s.name) + (playing ? " *" : "");
                         list.add(new MenuItem(Component.literal(label), s == target, false));
                     }
                 }
             }
             case "quality" -> {
                 if (playback != null && isBili(playback)) {
-                    list.add(new MenuItem(Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.quality.local").getString() + ": " + localBiliLabel()), false, false));
-                    list.add(new MenuItem(Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.quality.screen").getString() + ": " + screenBiliLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
+                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.local") + ": " + localBiliLabel()), false, false));
+                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.screen") + ": " + screenBiliLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
                 } else if (playback != null && isYouTube(playback)) {
-                    list.add(new MenuItem(Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.quality.local").getString() + ": " + localYouTubeLabel()), false, false));
-                    list.add(new MenuItem(Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.quality.screen").getString() + ": " + screenYouTubeLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
+                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.local") + ": " + localYouTubeLabel()), false, false));
+                    list.add(new MenuItem(Component.literal(tr("gui.videoplayer_immersiveviewing.quality.screen") + ": " + screenYouTubeLabel()), false, globalLocked || !canScreen(VideoPermissionAction.SET_METADATA)));
                 } else {
                     list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.quality"), false, true));
                 }
@@ -481,41 +616,553 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sphere"), target.surface == ScreenSurface.SPHERE_360, dis || !target.spherePreset));
             }
             case "fit" -> {
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), fitStretch(), false));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !fitStretch(), false));
+                boolean stretch = fitStretch();
+                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), stretch, false));
+                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !stretch, false));
             }
             default -> {}
         }
         return list;
     }
 
-    // ---------------------------------------------------------------- mouse
+    // ================================================================ danmaku settings panel (in-place)
 
-    private int[] popupBounds = null;
-    private Component hoverTooltip = null;
-    private int[] hoverTooltipPos = null;
-    private String dragSliderId = "";
+    private void computeDanmakuPanel() {
+        boolean showDensity = showDensityControls();
+        dmW = Math.min(420, Math.max(300, width - 80));
+        dmH = showDensity ? 268 : 236;
+        dmX = (width - dmW) / 2;
+        dmY = (height - dmH) / 2;
+    }
+
+    private boolean showDensityControls() {
+        return VideoPlayerClient.config != null && VideoPlayerClient.config.danmakuRollingRangePercent == 100;
+    }
+
+    private void drawDanmakuPanel(GuiGraphics g, int mouseX, int mouseY) {
+        computeDanmakuPanel();
+        // panel frame
+        g.fill(dmX, dmY, dmX + dmW, dmY + dmH, 0xF2101520);
+        g.renderOutline(dmX, dmY, dmW, dmH, PANEL_BORDER);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku_settings.title"), dmX + 12, dmY + 10, TEXT, true);
+
+        int pad = 12;
+        int innerX = dmX + pad;
+        int innerW = dmW - pad * 2;
+        boolean showDensity = showDensityControls();
+        int blockRow = dmY + 30;
+        int rangeLabelY = dmY + 58;
+        int rangeRow = dmY + 70;
+        int densityLabelY = dmY + 98;
+        int densityRow = dmY + 110;
+        int speedLabelY = showDensity ? dmY + 138 : dmY + 98;
+        int speedRow = showDensity ? dmY + 150 : dmY + 110;
+        int opacityRow = speedRow + 30;
+        int scaleRow = opacityRow + 24;
+        int guardRow = scaleRow + 26;
+
+        // Row 1: block toggles
+        int bgap = 6;
+        int bw = (innerW - bgap * 2) / 3;
+        drawToggle(g, innerX, blockRow, bw, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_rolling"),
+                () -> VideoPlayerClient.config.danmakuBlockRolling,
+                v -> { VideoPlayerClient.config.danmakuBlockRolling = v; saveDanmakuConfig(); });
+        drawToggle(g, innerX + bw + bgap, blockRow, bw, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_fixed"),
+                () -> VideoPlayerClient.config.danmakuBlockFixed,
+                v -> { VideoPlayerClient.config.danmakuBlockFixed = v; saveDanmakuConfig(); });
+        drawToggle(g, innerX + (bw + bgap) * 2, blockRow, innerW - (bw + bgap) * 2, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_colored"),
+                () -> VideoPlayerClient.config.danmakuBlockColored,
+                v -> { VideoPlayerClient.config.danmakuBlockColored = v; saveDanmakuConfig(); });
+
+        // Display range
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.range"), innerX, rangeLabelY, TEXT_DIM, true);
+        int rgap = 4;
+        int rw = (innerW - rgap * (DANMAKU_RANGE_OPTIONS.length - 1)) / DANMAKU_RANGE_OPTIONS.length;
+        for (int i = 0; i < DANMAKU_RANGE_OPTIONS.length; i++) {
+            int opt = DANMAKU_RANGE_OPTIONS[i];
+            int x = innerX + (rw + rgap) * i;
+            int w = i == DANMAKU_RANGE_OPTIONS.length - 1 ? innerX + innerW - x : rw;
+            boolean sel = VideoPlayerClient.config.danmakuRollingRangePercent == opt;
+            if (drawChoiceButton(g, x, rangeRow, w, mouseX, mouseY, Component.literal(opt + "%"), sel)) {
+                VideoPlayerClient.config.danmakuRollingRangePercent = opt;
+                saveDanmakuConfig();
+            }
+        }
+
+        // Density (only at 100%)
+        if (showDensity) {
+            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.density"), innerX, densityLabelY, TEXT_DIM, true);
+            int dgap = 4;
+            int dw = (innerW - dgap * (DANMAKU_DENSITY_KEYS.length - 1)) / DANMAKU_DENSITY_KEYS.length;
+            for (int i = 0; i < DANMAKU_DENSITY_KEYS.length; i++) {
+                int x = innerX + (dw + dgap) * i;
+                int w = i == DANMAKU_DENSITY_KEYS.length - 1 ? innerX + innerW - x : dw;
+                boolean sel = VideoPlayerClient.config.danmakuDensityPreset == i;
+                if (drawChoiceButton(g, x, densityRow, w, mouseX, mouseY, Component.translatable(DANMAKU_DENSITY_KEYS[i]), sel)) {
+                    VideoPlayerClient.config.danmakuDensityPreset = i;
+                    saveDanmakuConfig();
+                }
+            }
+        }
+
+        // Speed
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.speed"), innerX, speedLabelY, TEXT_DIM, true);
+        int sgap = 4;
+        int sw = (innerW - sgap * (DANMAKU_SPEED_KEYS.length - 1)) / DANMAKU_SPEED_KEYS.length;
+        for (int i = 0; i < DANMAKU_SPEED_KEYS.length; i++) {
+            int x = innerX + (sw + sgap) * i;
+            int w = i == DANMAKU_SPEED_KEYS.length - 1 ? innerX + innerW - x : sw;
+            boolean sel = VideoPlayerClient.config.danmakuSpeedPreset == i;
+            if (drawChoiceButton(g, x, speedRow, w, mouseX, mouseY, Component.translatable(DANMAKU_SPEED_KEYS[i]), sel)) {
+                VideoPlayerClient.config.danmakuSpeedPreset = i;
+                saveDanmakuConfig();
+            }
+        }
+
+        // Opacity
+        drawPanelSlider(g, "opacity", innerX, opacityRow, innerW, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.opacity", sliderToOpacity(dmSliderValue("opacity"))),
+                opacityToSlider(VideoPlayerClient.config.danmakuOpacity),
+                v -> { VideoPlayerClient.config.danmakuOpacity = sliderToOpacity(v); saveDanmakuConfig(); });
+
+        // Scale
+        drawPanelSlider(g, "scale", innerX, scaleRow, innerW, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.scale", sliderToScale(dmSliderValue("scale"))),
+                scaleToSlider(VideoPlayerClient.config.danmakuScalePercent),
+                v -> { VideoPlayerClient.config.danmakuScalePercent = sliderToScale(v); saveDanmakuConfig(); });
+
+        // Bottom guard
+        drawToggle(g, innerX, guardRow, innerW, mouseX, mouseY,
+                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.bottom_guard"),
+                () -> VideoPlayerClient.config.danmakuBottomGuard,
+                v -> { VideoPlayerClient.config.danmakuBottomGuard = v; saveDanmakuConfig(); });
+
+        // Close X (top-right)
+        int cx = dmX + dmW - 22, cy = dmY + 8;
+        boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
+        g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private boolean handleDanmakuPanelClick(double mx, double my, int button) {
+        computeDanmakuPanel();
+        // Close button
+        int cx = dmX + dmW - 22, cy = dmY + 8;
+        if (inside(mx, my, cx, cy, 14, 14)) {
+            danmakuPanelOpen = false;
+            return true;
+        }
+        // Click inside panel → consume; outside → close
+        if (!inside(mx, my, dmX, dmY, dmW, dmH)) {
+            danmakuPanelOpen = false;
+            return true;
+        }
+        // Sliders (checked by row bounds for dragging)
+        int pad = 12, innerX = dmX + pad, innerW = dmW - pad * 2;
+        boolean showDensity = showDensityControls();
+        int speedRow = showDensity ? dmY + 150 : dmY + 110;
+        int opacityRow = speedRow + 30;
+        int scaleRow = opacityRow + 24;
+        if (inside(mx, my, innerX, opacityRow, innerW, BTN)) {
+            dmSliderDrag = "opacity";
+            applyPanelSlider("opacity", mx, innerX, innerW);
+            return true;
+        }
+        if (inside(mx, my, innerX, scaleRow, innerW, BTN)) {
+            dmSliderDrag = "scale";
+            applyPanelSlider("scale", mx, innerX, innerW);
+            return true;
+        }
+        // Choice buttons
+        int blockRow = dmY + 30;
+        int rangeRow = dmY + 70;
+        int densityRow = dmY + 110;
+        int speedRow2 = showDensity ? dmY + 150 : dmY + 110;
+        int guardRow = scaleRow + 26;
+        int bgap = 6, bw = (innerW - bgap * 2) / 3;
+        if (clickChoice(mx, my, innerX, blockRow, bw, bgap, 3, innerW, () -> {
+            VideoPlayerClient.config.danmakuBlockRolling = !VideoPlayerClient.config.danmakuBlockRolling; saveDanmakuConfig();
+        }, 0)) return true;
+        if (clickChoice(mx, my, innerX, blockRow, bw, bgap, 3, innerW, () -> {
+            VideoPlayerClient.config.danmakuBlockFixed = !VideoPlayerClient.config.danmakuBlockFixed; saveDanmakuConfig();
+        }, 1)) return true;
+        if (clickChoice(mx, my, innerX, blockRow, bw, bgap, 3, innerW, () -> {
+            VideoPlayerClient.config.danmakuBlockColored = !VideoPlayerClient.config.danmakuBlockColored; saveDanmakuConfig();
+        }, 2)) return true;
+
+        for (int i = 0; i < DANMAKU_RANGE_OPTIONS.length; i++) {
+            int rw = (innerW - 4 * (DANMAKU_RANGE_OPTIONS.length - 1)) / DANMAKU_RANGE_OPTIONS.length;
+            int x = innerX + (rw + 4) * i;
+            int w = i == DANMAKU_RANGE_OPTIONS.length - 1 ? innerX + innerW - x : rw;
+            if (inside(mx, my, x, rangeRow, w, BTN)) {
+                VideoPlayerClient.config.danmakuRollingRangePercent = DANMAKU_RANGE_OPTIONS[i];
+                saveDanmakuConfig();
+                return true;
+            }
+        }
+        if (showDensity) {
+            for (int i = 0; i < DANMAKU_DENSITY_KEYS.length; i++) {
+                int dw = (innerW - 4 * (DANMAKU_DENSITY_KEYS.length - 1)) / DANMAKU_DENSITY_KEYS.length;
+                int x = innerX + (dw + 4) * i;
+                int w = i == DANMAKU_DENSITY_KEYS.length - 1 ? innerX + innerW - x : dw;
+                if (inside(mx, my, x, densityRow, w, BTN)) {
+                    VideoPlayerClient.config.danmakuDensityPreset = i;
+                    saveDanmakuConfig();
+                    return true;
+                }
+            }
+        }
+        for (int i = 0; i < DANMAKU_SPEED_KEYS.length; i++) {
+            int sw = (innerW - 4 * (DANMAKU_SPEED_KEYS.length - 1)) / DANMAKU_SPEED_KEYS.length;
+            int x = innerX + (sw + 4) * i;
+            int w = i == DANMAKU_SPEED_KEYS.length - 1 ? innerX + innerW - x : sw;
+            if (inside(mx, my, x, speedRow2, w, BTN)) {
+                VideoPlayerClient.config.danmakuSpeedPreset = i;
+                saveDanmakuConfig();
+                return true;
+            }
+        }
+        if (inside(mx, my, innerX, guardRow, innerW, BTN)) {
+            VideoPlayerClient.config.danmakuBottomGuard = !VideoPlayerClient.config.danmakuBottomGuard;
+            saveDanmakuConfig();
+            return true;
+        }
+        return true;
+    }
+
+    private boolean clickChoice(double mx, double my, int innerX, int row, int bw, int gap, int count, int innerW, Runnable action, int index) {
+        int x = innerX + (bw + gap) * index;
+        int w = index == count - 1 ? innerX + innerW - x : bw;
+        if (inside(mx, my, x, row, w, BTN)) {
+            action.run();
+            return true;
+        }
+        return false;
+    }
+
+    private int dmSliderValue(String which) {
+        if (dmSliderDrag.equals(which)) {
+            // updated in applyPanelSlider
+            return "opacity".equals(which) ? cachedOpacitySlider : cachedScaleSlider;
+        }
+        return "opacity".equals(which) ? opacityToSlider(VideoPlayerClient.config.danmakuOpacity) : scaleToSlider(VideoPlayerClient.config.danmakuScalePercent);
+    }
+
+    private int cachedOpacitySlider;
+    private int cachedScaleSlider;
+
+    private void applyPanelSlider(String which, double mouseX, int innerX, int innerW) {
+        float r = Mth.clamp((float) ((mouseX - innerX - 2) / (innerW - 4)), 0f, 1f);
+        int v = Math.round(r * 100f);
+        if ("opacity".equals(which)) {
+            cachedOpacitySlider = v;
+            VideoPlayerClient.config.danmakuOpacity = sliderToOpacity(v);
+        } else {
+            cachedScaleSlider = v;
+            VideoPlayerClient.config.danmakuScalePercent = sliderToScale(v);
+        }
+    }
+
+    private void drawPanelSlider(GuiGraphics g, String which, int x, int y, int w, int mouseX, int mouseY, Component label, int value, IntConsumer setter) {
+        boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
+        if (dmSliderDrag.equals(which)) {
+            float r = Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f);
+            int nv = Math.round(r * 100f);
+            if ("opacity".equals(which)) cachedOpacitySlider = nv; else cachedScaleSlider = nv;
+            setter.accept(nv);
+            value = nv;
+        }
+        drawButtonBox(g, x, y, w, hover, NODE_BODY);
+        int trackX = x + 4, trackY = y + BTN - 6, trackW = w - 8;
+        g.fill(trackX, trackY, trackX + trackW, trackY + 2, TRACK);
+        int fill = Math.round(trackW * Mth.clamp(value, 0, 100) / 100f);
+        g.fill(trackX, trackY, trackX + fill, trackY + 2, ACCENT);
+        int knob = trackX + Mth.clamp(fill, 0, trackW) - 2;
+        g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
+        g.drawString(font, label, x + 4, y + 2, TEXT, true);
+    }
+
+    private int drawChoiceButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label, boolean selected) {
+        boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
+        drawButtonBox(g, x, y, w, hover, selected ? 0xFF3A3320 : NODE_BODY);
+        if (selected) g.renderOutline(x, y, w, BTN, ACCENT);
+        g.drawCenteredString(font, label, x + w / 2, y + 5, selected ? ACCENT : TEXT);
+        return hover;
+    }
+
+    private void drawToggle(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label, java.util.function.BooleanSupplier get, java.util.function.Consumer<Boolean> set) {
+        boolean on = get.getAsBoolean();
+        boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
+        drawButtonBox(g, x, y, w, hover, on ? 0xFF2B3A2A : NODE_BODY);
+        if (on) g.renderOutline(x, y, w, BTN, ACCENT);
+        g.drawCenteredString(font, label, x + w / 2, y + 5, on ? ACCENT : TEXT);
+    }
+
+    private static int opacityToSlider(int opacity) {
+        int c = Mth.clamp(opacity, 20, 100);
+        return Mth.clamp(Math.round((c - 20) * 100f / 80f), 0, 100);
+    }
+
+    private static int sliderToOpacity(int value) {
+        return Mth.clamp(20 + Math.round(Mth.clamp(value, 0, 100) * 80f / 100f), 20, 100);
+    }
+
+    private static int scaleToSlider(int scale) {
+        int c = Mth.clamp(scale, 50, 170);
+        return Mth.clamp(Math.round((c - 50) * 100f / 120f), 0, 100);
+    }
+
+    private static int sliderToScale(int value) {
+        return Mth.clamp(50 + Math.round(Mth.clamp(value, 0, 100) * 120f / 100f), 50, 170);
+    }
+
+    private boolean pendingClickConsumed = false;
+
+    private void saveDanmakuConfig() {
+        try {
+            if (VideoPlayerClient.config != null) {
+                VideoPlayerClient.config.danmakuOpacity = Mth.clamp(VideoPlayerClient.config.danmakuOpacity, 20, 100);
+                VideoPlayerClient.config.danmakuScalePercent = Mth.clamp(VideoPlayerClient.config.danmakuScalePercent, 50, 170);
+                VideoPlayerClient.config.danmakuSpeedPreset = Mth.clamp(VideoPlayerClient.config.danmakuSpeedPreset, 0, DANMAKU_SPEED_KEYS.length - 1);
+                VideoPlayerClient.config.danmakuDensityPreset = Mth.clamp(VideoPlayerClient.config.danmakuDensityPreset, 0, DANMAKU_DENSITY_KEYS.length - 1);
+                VideoPlayerClient.saveConfig();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ================================================================ queue window
+
+    private void computeQueueWindow() {
+        qW = Math.min(Math.max(360, width / 2 + 120), Math.max(260, width - 60));
+        qH = Math.min(Math.max(240, height / 2 + 40), Math.max(200, height - 80));
+        qX = (width - qW) / 2;
+        qY = (height - qH) / 2;
+    }
+
+    private void openQueueWindow() {
+        queueOpen = true;
+        computeQueueWindow();
+        if (queueInput == null) {
+            queueInput = new EditBox(font, qX + 12, qY + qH - 34, qW - 12 - 12 - 56 - 6, 18, Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint"));
+            queueInput.setMaxLength(VideoScreen.MAX_PLAY_URL_LENGTH);
+            queueInput.setHint(Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint").withStyle(ChatFormatting.DARK_GRAY));
+            queueInput.setBordered(false);
+        }
+        // re-position
+        queueInput.setX(qX + 12);
+        queueInput.setY(qY + qH - 34);
+        queueInput.setWidth(qW - 12 - 12 - 56 - 6);
+        queueInput.setVisible(true);
+        addRenderableWidget(queueInput);
+        queueScroll = 0;
+    }
+
+    private void closeQueueWindow() {
+        queueOpen = false;
+        if (queueInput != null) {
+            queueInput.setFocused(false);
+            removeWidget(queueInput);
+        }
+    }
+
+    private void drawQueueWindow(GuiGraphics g, int mouseX, int mouseY) {
+        computeQueueWindow();
+        if (queueInput != null) {
+            queueInput.setX(qX + 12);
+            queueInput.setY(qY + qH - 34);
+            queueInput.setWidth(qW - 12 - 12 - 56 - 6);
+        }
+        // shadow + frame
+        g.fill(qX + 3, qY + 3, qX + qW + 3, qY + qH + 3, 0x60000000);
+        g.fill(qX, qY, qX + qW, qY + qH, 0xF2101520);
+        g.renderOutline(qX, qY, qW, qH, PANEL_BORDER);
+        // title bar
+        g.fill(qX + 1, qY + 1, qX + qW - 1, qY + 26, 0xFF1A2230);
+        g.fill(qX + 1, qY + 26, qX + qW - 1, qY + 27, PANEL_BORDER);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.title"), qX + 12, qY + 9, TEXT, true);
+
+        // close X top-right
+        int cx = qX + qW - 22, cy = qY + 5;
+        boolean xHover = inside(mouseX, mouseY, cx, cy, 16, 16);
+        g.fill(cx, cy, cx + 16, cy + 16, xHover ? 0xFF5A2A2A : 0xFF2A2F3A);
+        g.renderOutline(cx, cy, 16, 16, xHover ? ACCENT : PANEL_BORDER);
+        g.drawString(font, "X", cx + 5, cy + 4, xHover ? ACCENT : TEXT, true);
+
+        // list area
+        int listX = qX + 10, listY = qY + 34, listW = qW - 20, listH = qH - 34 - 44;
+        g.fill(listX, listY, listX + listW, listY + listH, 0xFF10151F);
+        g.renderOutline(listX, listY, listW, listH, PANEL_BORDER);
+
+        List<VideoInfo> queue = currentQueue();
+        if (queue.isEmpty()) {
+            g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.empty"), listX + listW / 2, listY + listH / 2 - 4, TEXT_DIM);
+        } else {
+            int rowH = 20;
+            int visibleRows = Math.max(1, (listH - 4) / rowH);
+            queueScroll = Mth.clamp(queueScroll, 0, Math.max(0, queue.size() - visibleRows));
+            g.enableScissor(listX + 1, listY + 1, listX + listW - 1, listY + listH - 1);
+            ClientVideoScreen playback = target.getScreen();
+            VideoInfo playingInfo = playback != null ? playback.currentPlaybackInfo() : null;
+            for (int i = 0; i < queue.size(); i++) {
+                int visI = i - queueScroll;
+                int ry = listY + 3 + visI * rowH;
+                if (ry + rowH < listY || ry > listY + listH) continue;
+                VideoInfo info = queue.get(i);
+                boolean isPlaying = i == 0 && matches(playingInfo, info);
+                if (i == 0) g.fill(listX + 2, ry, listX + listW - 2, ry + rowH - 1, 0xFF1C2433);
+                String status = isPlaying ? Component.translatable("gui.videoplayer_immersiveviewing.queue.playing").getString()
+                        : Component.translatable("gui.videoplayer_immersiveviewing.queue.waiting").getString();
+                String title = info.name() == null || info.name().isBlank() ? safe(info.rawPath()) : info.name();
+                String line = (i + 1) + ". " + title + "  [" + status + "]";
+                if (info.playerName() != null && !info.playerName().isBlank()) line += "  - " + info.playerName();
+                g.drawString(font, font.plainSubstrByWidth(line, listW - 16), listX + 8, ry + 5, isPlaying ? ACCENT : TEXT, true);
+            }
+            g.disableScissor();
+            if (queue.size() > visibleRows) {
+                int trackH = listH - 8;
+                int thumbH = Math.max(14, trackH * visibleRows / queue.size());
+                int thumbY = listY + 4 + (trackH - thumbH) * queueScroll / Math.max(1, queue.size() - visibleRows);
+                g.fill(listX + listW - 6, listY + 4, listX + listW - 3, listY + listH - 4, 0xFF1A2230);
+                g.fill(listX + listW - 6, thumbY, listX + listW - 3, thumbY + thumbH, PANEL_BORDER);
+            }
+        }
+
+        // bottom input row: bordered box drawn around EditBox
+        int inputX = qX + 12, inputY = qY + qH - 34, playW = 56;
+        int inputW = qW - 24 - playW - 6;
+        g.fill(inputX, inputY, inputX + inputW, inputY + 18, 0xFF0C1018);
+        g.renderOutline(inputX, inputY, inputW, 18, queueInput != null && queueInput.isFocused() ? ACCENT : PANEL_BORDER);
+        // play button
+        int playX = inputX + inputW + 6;
+        boolean playHover = inside(mouseX, mouseY, playX, inputY, playW, 18);
+        drawButtonBox(g, playX, inputY, playW, playHover, 0xFF2B3A2A);
+        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.play"), playX + playW / 2, inputY + 5, playHover ? ACCENT : TEXT);
+        if (playHover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.queue.play").copy(), ChatFormatting.YELLOW);
+        }
+    }
+
+    private List<VideoInfo> currentQueue() {
+        List<VideoInfo> out = new ArrayList<>();
+        if (target == null || target.infos == null) return out;
+        for (VideoInfo info : target.infos) {
+            if (info != null) out.add(info);
+        }
+        return out;
+    }
+
+    private static boolean matches(VideoInfo a, VideoInfo b) {
+        if (a == null || b == null) return false;
+        return a == b || a.equals(b)
+                || (safe(a.name()).equals(safe(b.name())) && safe(a.playerName()).equals(safe(b.playerName())));
+    }
+
+    private static String safe(String s) {
+        return s == null ? "" : s;
+    }
+
+    private void submitQueueUrl() {
+        if (queueInput == null) return;
+        String url = queueInput.getValue() == null ? "" : queueInput.getValue().trim();
+        if (url.isEmpty()) return;
+        ClientVideoScreen screen = target.getScreen();
+        try {
+            ClientPacketHandler.request(screen != null ? screen : target, url, result -> {
+                if (result != null && ClientPacketHandler.denied(result) && minecraft != null && minecraft.player != null) {
+                    minecraft.player.displayClientMessage(Component.translatable("gui.videoplayer_immersiveviewing.denied").withStyle(ChatFormatting.RED), true);
+                }
+            });
+            queueInput.setValue("");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean handleQueueClick(double mx, double my, int button) {
+        computeQueueWindow();
+        // close X
+        int cx = qX + qW - 22, cy = qY + 5;
+        if (inside(mx, my, cx, cy, 16, 16)) {
+            closeQueueWindow();
+            return true;
+        }
+        // outside → close
+        if (!inside(mx, my, qX, qY, qW, qH)) {
+            closeQueueWindow();
+            return true;
+        }
+        // play button
+        int inputX = qX + 12, inputY = qY + qH - 34, playW = 56;
+        int inputW = qW - 24 - playW - 6;
+        int playX = inputX + inputW + 6;
+        if (inside(mx, my, playX, inputY, playW, 18)) {
+            submitQueueUrl();
+            return true;
+        }
+        // input focus
+        if (queueInput != null) {
+            if (inside(mx, my, inputX, inputY, inputW, 18)) {
+                queueInput.setFocused(true);
+                queueInput.mouseClicked(mx, my, button);
+            } else {
+                queueInput.setFocused(false);
+            }
+        }
+        return true;
+    }
+
+    // ================================================================ observe mini
+
+    private void drawObserveMini(GuiGraphics g) {
+        int w = Math.max(160, width / 4), h = Math.round(w * 9f / 16f);
+        int x = 12, y = 12;
+        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xE0101520);
+        g.renderOutline(x - 2, y - 2, w + 4, h + 4, PANEL_BORDER);
+        WorldCapture.drawFlipped(g, x, y, w, h);
+        g.fill(x, y + h - 14, x + w, y + h, 0x90000000);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe.hold_hint"), x + 4, y + h - 11, TEXT, true);
+    }
+
+    // ================================================================ input
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (observingHold) return true;
-        boolean mouseNearEdge = my <= TOP_BAR_H || my >= height - BOTTOM_BAR_H;
-        if (button == 0 && mouseNearEdge && my <= TOP_BAR_H) {
-            // Top bar clicks
-            if (isInside((int) mx, (int) my, 8, 10, BTN, BTN)) {
+        if (button != 0) return super.mouseClicked(mx, my, button);
+
+        // modal windows first
+        if (danmakuPanelOpen) {
+            return handleDanmakuPanelClick(mx, my, button);
+        }
+        if (queueOpen) {
+            return handleQueueClick(mx, my, button);
+        }
+
+        // popup menu (may be opened anywhere in the screen above the bar)
+        if (openMenu != null && popupBounds != null) {
+            int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3], itemH = popupBounds[4], n = popupBounds[5];
+            if (inside(mx, my, x, y, w, h)) {
+                int idx = (int) ((my - y - 3) / itemH);
+                if (idx >= 0 && idx < n) onMenuClick(openMenu, idx);
+                return true;
+            }
+            openMenu = null;
+            popupBounds = null;
+        }
+
+        // top bar
+        if (my <= TOP_BAR_H) {
+            if (isInside((int) mx, (int) my, lockButtonX(), 10, BTN, BTN)) {
                 globalLocked = !globalLocked;
-                openMenu = null;
                 return true;
             }
-            if (isInside((int) mx, (int) my, width - BTN - 8, 10, BTN, BTN)) {
+            if (isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
                 observingHold = true;
-                openMenu = null;
-                if (minecraft != null && minecraft.mouseHandler != null && !minecraft.mouseHandler.isMouseGrabbed()) {
-                    minecraft.mouseHandler.grabMouse();
-                }
                 return true;
             }
-            String label = target.name;
+            String label = target.name == null ? "" : target.name;
             int sw = Math.max(110, font.width(label) + 28);
             int sx = (width - sw) / 2;
             if (isInside((int) mx, (int) my, sx, 10, sw, BTN)) {
@@ -525,38 +1172,32 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
         }
-        // Popup click handling
-        if (openMenu != null && popupBounds != null) {
-            int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3], itemH = popupBounds[4], n = popupBounds[5];
-            if (isInside((int) mx, (int) my, x, y, w, h)) {
-                int idx = (int) ((my - y - 3) / itemH);
-                if (idx >= 0 && idx < n) {
-                    onMenuClick(openMenu, idx);
+
+        // bottom bar (only if visible/active)
+        if (fade > 0.02f && my >= height - BOTTOM_BAR_H) {
+            int top = height - BOTTOM_BAR_H;
+            int px = PROGRESS_X, pw = Math.max(80, width - PROGRESS_W_MARGIN), py = top + 12;
+            if (inside(mx, my, px, py - 6, pw, 18) && canSeek(target.getScreen())) {
+                if (!globalLocked) {
+                    dragProgressMs = progressFromMouse(mx, px, pw);
                 }
                 return true;
-            } else {
-                openMenu = null;
             }
-        }
-        // Bottom bar clicks
-        if (button == 0 && my >= height - BOTTOM_BAR_H) {
-            int top = height - BOTTOM_BAR_H;
-            // progress bar
-            int px = 12, pw = width - 150, py = top + 10;
-            if (inside(mx, my, px, py - 5, pw, 14) && canSeek(target.getScreen()) && !globalLocked) {
-                dragProgress = Math.round(Mth.clamp((mx - px) / pw, 0f, 1f) * Math.max(0, totalProgress())) ;
+            int rowY = top + ROW_Y_OFFSET;
+            int bx = 12;
+            if (inside(mx, my, bx, rowY, SLIDER_VOL_W, BTN)) {
+                draggingSlider = sliderKey(SLIDER_VOL_W, Component.translatable("gui.videoplayer_immersiveviewing.volume"));
+                applyBottomSlider(draggingSlider, mx, bx, SLIDER_VOL_W);
                 return true;
             }
-            // sliders: compute positions by replaying layout order
-            int rowY = top + 30;
-            int bx = 12;
-            int volW = 70, briW = 60;
-            if (inside(mx, my, bx, rowY, volW, BTN)) { dragSliderId = Component.translatable("gui.videoplayer_immersiveviewing.volume").getString(); return true; }
-            bx += volW + 6;
-            if (inside(mx, my, bx, rowY, briW, BTN)) { dragSliderId = Component.translatable("gui.videoplayer_immersiveviewing.brightness").getString(); return true; }
-            bx += briW + 6;
-            String[] ids = {"quality", "danmaku", "danmaku_settings", "cc", "manage", "video_type", "surface", "fit", "audio"};
-            for (String id : ids) {
+            bx += SLIDER_VOL_W + 6;
+            if (inside(mx, my, bx, rowY, SLIDER_BRI_W, BTN)) {
+                draggingSlider = sliderKey(SLIDER_BRI_W, Component.translatable("gui.videoplayer_immersiveviewing.brightness"));
+                applyBottomSlider(draggingSlider, mx, bx, SLIDER_BRI_W);
+                return true;
+            }
+            bx += SLIDER_BRI_W + 6;
+            for (String id : ICON_IDS) {
                 if (inside(mx, my, bx, rowY, BTN, BTN)) {
                     onIconClick(id);
                     return true;
@@ -567,49 +1208,107 @@ public class ImmersiveScreenScreen extends Screen {
         return super.mouseClicked(mx, my, button);
     }
 
+    private void applyBottomSlider(String key, double mx, int x, int w) {
+        float r = Mth.clamp((float) ((mx - x - 2) / (w - 4)), 0f, 1f);
+        int v = Math.round(r * 100f);
+        if (key.startsWith(SLIDER_VOL_W + "|")) {
+            ClientVideoScreen cur = target.getScreen();
+            if (cur != null) VolumeCompat.set(cur, v);
+        } else {
+            if (VideoPlayerClient.config != null) VideoPlayerClient.config.brightness = Mth.clamp(v, 0, 100);
+        }
+    }
+
+    private double progressFromMouse(double mx, int px, int pw) {
+        float r = Mth.clamp((float) ((mx - px) / pw), 0f, 1f);
+        IVideoPlayer p = target.getScreen() != null ? target.getScreen().player : null;
+        long total = p != null ? Math.max(0, p.getTotalProgress()) : 0;
+        return Math.round(r * total);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (observingHold) return true;
+        if (danmakuPanelOpen && !dmSliderDrag.isEmpty()) {
+            computeDanmakuPanel();
+            int innerX = dmX + 12, innerW = dmW - 24;
+            applyPanelSlider(dmSliderDrag, mx, innerX, innerW);
+            return true;
+        }
+        if (!draggingSlider.isEmpty()) {
+            int top = height - BOTTOM_BAR_H;
+            int rowY = top + ROW_Y_OFFSET;
+            if (draggingSlider.startsWith(SLIDER_VOL_W + "|")) {
+                applyBottomSlider(draggingSlider, mx, 12, SLIDER_VOL_W);
+            } else {
+                applyBottomSlider(draggingSlider, mx, 12 + SLIDER_VOL_W + 6, SLIDER_BRI_W);
+            }
+            return true;
+        }
+        if (dragProgressMs >= 0) {
+            int px = PROGRESS_X, pw = Math.max(80, width - PROGRESS_W_MARGIN);
+            dragProgressMs = progressFromMouse(mx, px, pw);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (observingHold) {
             observingHold = false;
-            if (minecraft != null && minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
-                minecraft.mouseHandler.releaseMouse();
+            return true;
+        }
+        if (!dmSliderDrag.isEmpty()) {
+            dmSliderDrag = "";
+            saveDanmakuConfig();
+            return true;
+        }
+        if (!draggingSlider.isEmpty()) {
+            draggingSlider = "";
+            try {
+                if (VideoPlayerClient.config != null) VideoPlayerClient.saveConfig();
+            } catch (Throwable ignored) {
             }
             return true;
         }
-        if (dragProgress >= 0) {
-            long p = (long) dragProgress * 1000L;
+        if (dragProgressMs >= 0) {
+            long targetMs = Math.max(0L, Math.round(dragProgressMs));
+            dragProgressMs = -1;
             ClientVideoScreen playback = target.getScreen();
             if (playback != null && canSeek(playback) && !globalLocked) {
-                ClientPacketHandler.seek(playback, p);
+                applySeek(playback, targetMs);
             }
-            dragProgress = -1;
-            return true;
-        }
-        if (!dragSliderId.isEmpty()) {
-            dragSliderId = "";
-            ClientConfig.get().save();
             return true;
         }
         return super.mouseReleased(mx, my, button);
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (observingHold) return true;
-        int top = height - BOTTOM_BAR_H;
-        int px = 12, pw = width - 150;
-        if (dragProgress >= 0) {
-            float r = Mth.clamp((float) ((mx - px) / pw), 0f, 1f);
-            dragProgress = Math.round(r * totalProgress());
-            previewProgress = (long) dragProgress * 1000L;
-            return true;
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (queueOpen) {
+            computeQueueWindow();
+            if (inside(mx, my, qX, qY, qW, qH)) {
+                List<VideoInfo> q = currentQueue();
+                int listH = qH - 34 - 44;
+                int visibleRows = Math.max(1, (listH - 4) / 20);
+                int maxScroll = Math.max(0, q.size() - visibleRows);
+                queueScroll = Mth.clamp(queueScroll - (int) Math.signum(scrollY), 0, maxScroll);
+                return true;
+            }
         }
-        return super.mouseDragged(mx, my, button, dx, dy);
+        return super.mouseScrolled(mx, my, scrollX, scrollY);
     }
 
-    private long totalProgress() {
-        ClientVideoScreen playback = target.getScreen();
-        return playback != null && playback.player != null ? Math.max(1, playback.player.getTotalProgress()) : 1;
+    /** Seek safely: local preview to target, then ask the server to seek the same position. */
+    private void applySeek(ClientVideoScreen playback, long targetMs) {
+        try {
+            long total = playback.player != null ? playback.player.getTotalProgress() : 0;
+            long guard = Math.min(1000L, Math.max(1L, total / 20L));
+            long clamped = Mth.clamp(targetMs, 0L, Math.max(0L, total - guard));
+            ClientPacketHandler.seek(playback, clamped);
+        } catch (Throwable ignored) {
+        }
     }
 
     private boolean canSeek(ClientVideoScreen playback) {
@@ -620,11 +1319,25 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void onIconClick(String id) {
-        ClientVideoScreen playback = target.getScreen();
         switch (id) {
             case "danmaku" -> {
                 ClientDanmakuController.toggleGlobal();
                 openMenu = null;
+            }
+            case "danmaku_settings" -> {
+                openMenu = null;
+                danmakuPanelOpen = !danmakuPanelOpen;
+                if (danmakuPanelOpen) {
+                    computeDanmakuPanel();
+                    cachedOpacitySlider = opacityToSlider(VideoPlayerClient.config.danmakuOpacity);
+                    cachedScaleSlider = scaleToSlider(VideoPlayerClient.config.danmakuScalePercent);
+                    dmSliderDrag = "";
+                }
+            }
+            case "queue" -> {
+                openMenu = null;
+                if (queueOpen) closeQueueWindow();
+                else openQueueWindow();
             }
             case "audio" -> {
                 audioExclusive = !audioExclusive;
@@ -634,29 +1347,23 @@ public class ImmersiveScreenScreen extends Screen {
                 else AudioExclusive.restore();
                 openMenu = null;
             }
-            case "danmaku_settings" -> {
-                openMenu = openMenu != null && openMenu.equals("danmaku_settings") ? null : "danmaku_settings";
-                if (openMenu != null) {
-                    // Danmaku settings are handled by the regular vp GUI; open a lightweight toggle cycle for quick access
-                    openMenu = null;
-                    openDanmakuSettings();
-                }
-            }
             default -> {
                 openMenu = openMenu != null && openMenu.equals(id) ? null : id;
                 int top = height - BOTTOM_BAR_H;
-                popupX = 12;
+                popupX = Math.max(4, Math.min(width - 160, iconX(id)));
                 popupY = top - 90;
             }
         }
     }
 
-    private void openDanmakuSettings() {
-        // Delegate to base mod's management screen for full danmaku settings
-        try {
-            com.github.squi2rel.vp.creation.VideoCreationEditor.instance().openConfigScreen(target);
-        } catch (Throwable ignored) {
+    /** Replays the bottom-bar layout to find the x of an icon id. */
+    private int iconX(String id) {
+        int bx = 12 + SLIDER_VOL_W + 6 + SLIDER_BRI_W + 6;
+        for (String s : ICON_IDS) {
+            if (s.equals(id)) return bx;
+            bx += BTN + 4;
         }
+        return bx;
     }
 
     private void onMenuClick(String id, int idx) {
@@ -665,19 +1372,21 @@ public class ImmersiveScreenScreen extends Screen {
             case "switch" -> {
                 List<ClientVideoScreen> screens = ScreenLookup.screensIn(area);
                 if (idx < screens.size()) {
-                    ClientVideoScreen next = screens.get(idx);
                     openMenu = null;
-                    switchTarget(next, area);
+                    popupBounds = null;
+                    switchTarget(screens.get(idx), area);
                     return;
                 }
             }
             case "fit" -> {
                 ClientConfig.get().setFit(ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name), idx == 0);
                 openMenu = null;
+                popupBounds = null;
                 return;
             }
             case "manage" -> {
                 openMenu = null;
+                popupBounds = null;
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
                 } else if (idx == 1) {
@@ -689,6 +1398,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "video_type" -> {
                 openMenu = null;
+                popupBounds = null;
                 if (!globalLocked && target != null && canScreen(VideoPermissionAction.UPDATE_SCREEN)) {
                     boolean want3d = idx == 1;
                     if (target.stereo3d != want3d) toggleStereo(target);
@@ -697,6 +1407,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "surface" -> {
                 openMenu = null;
+                popupBounds = null;
                 if (!globalLocked && target != null && canScreen(VideoPermissionAction.UPDATE_SCREEN)) {
                     boolean wantSphere = idx == 1;
                     if ((target.surface == ScreenSurface.SPHERE_360) != wantSphere && (wantSphere ? target.spherePreset : true)) toggleSurface(target);
@@ -705,12 +1416,14 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "quality" -> {
                 openMenu = null;
-                if (idx == 0) openLocalQuality();
-                else if (!globalLocked && target != null && canScreen(VideoPermissionAction.SET_METADATA)) openScreenQuality();
+                popupBounds = null;
+                if (idx == 0) cycleLocalQuality();
+                else if (!globalLocked && target != null && canScreen(VideoPermissionAction.SET_METADATA)) cycleScreenQuality();
                 return;
             }
             case "cc" -> {
                 openMenu = null;
+                popupBounds = null;
                 if (playback != null) {
                     ClientSubtitleController sub = playback.subtitles();
                     if (idx == 0) sub.select("");
@@ -721,9 +1434,10 @@ public class ImmersiveScreenScreen extends Screen {
             default -> {}
         }
         openMenu = null;
+        popupBounds = null;
     }
 
-    // ---------------------------------------------------------------- base mod actions
+    // ================================================================ base actions
 
     private void toggleStereo(ClientVideoScreen screen) {
         VideoScreen cfg = displayConfigFrom(screen);
@@ -760,10 +1474,6 @@ public class ImmersiveScreenScreen extends Screen {
         return target == null || ClientPermissionCache.allowedOrUnknown(action, target);
     }
 
-    private boolean isLockedRelevant(String id) {
-        return false;
-    }
-
     private static boolean isBili(ClientVideoScreen s) {
         VideoInfo info = s.currentPlaybackInfo();
         return info != null && info.rawPath() != null && com.github.squi2rel.vp.provider.bilibili.BiliBiliVideoProvider.isBiliVideoRawPath(info.rawPath());
@@ -776,32 +1486,31 @@ public class ImmersiveScreenScreen extends Screen {
 
     private String localBiliLabel() {
         int q = VideoPlayerClient.config == null ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.DEFAULT_QN : com.github.squi2rel.vp.provider.bilibili.BiliQuality.normalizeClient(VideoPlayerClient.config.bilibiliQuality);
-        return label(com.github.squi2rel.vp.provider.bilibili.BiliQuality.translationKey(q), com.github.squi2rel.vp.provider.bilibili.BiliQuality.fallbackLabel(q));
+        return tr(com.github.squi2rel.vp.provider.bilibili.BiliQuality.translationKey(q));
     }
 
     private String localYouTubeLabel() {
         int q = VideoPlayerClient.config == null ? com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeClient(VideoPlayerClient.config.youtubeQuality);
-        return label(com.github.squi2rel.vp.provider.youtube.YouTubeQuality.translationKey(q), com.github.squi2rel.vp.provider.youtube.YouTubeQuality.fallbackLabel(q));
+        return tr(com.github.squi2rel.vp.provider.youtube.YouTubeQuality.translationKey(q));
     }
 
     private String screenBiliLabel() {
         int q = com.github.squi2rel.vp.provider.bilibili.BiliQuality.normalizeScreenLimit(target.metadata.getInt(ScreenMetadata.KEY_BILIBILI_QUALITY, com.github.squi2rel.vp.provider.bilibili.BiliQuality.UNLIMITED));
-        return label(com.github.squi2rel.vp.provider.bilibili.BiliQuality.translationKey(q), com.github.squi2rel.vp.provider.bilibili.BiliQuality.fallbackLabel(q));
+        return tr(com.github.squi2rel.vp.provider.bilibili.BiliQuality.translationKey(q));
     }
 
     private String screenYouTubeLabel() {
         int q = com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeScreenLimit(target.metadata.getInt(ScreenMetadata.KEY_YOUTUBE_QUALITY, com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO));
-        return label(com.github.squi2rel.vp.provider.youtube.YouTubeQuality.translationKey(q), com.github.squi2rel.vp.provider.youtube.YouTubeQuality.fallbackLabel(q));
+        return tr(com.github.squi2rel.vp.provider.youtube.YouTubeQuality.translationKey(q));
     }
 
-    private static String label(String key, String fallback) {
+    private static String tr(String key) {
         return Component.translatable(key).getString();
     }
 
-    private void openLocalQuality() {
-        // Cycle local quality among available options, then reload
+    private void cycleLocalQuality() {
         ClientVideoScreen playback = target.getScreen();
-        if (playback == null) return;
+        if (playback == null || VideoPlayerClient.config == null) return;
         try {
             if (isBili(playback)) {
                 int[] opts = com.github.squi2rel.vp.provider.bilibili.BiliQuality.options();
@@ -824,7 +1533,7 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
-    private void openScreenQuality() {
+    private void cycleScreenQuality() {
         if (target == null) return;
         try {
             if (isBili(target)) {
@@ -844,52 +1553,59 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
-    // ---------------------------------------------------------------- drawing helpers
+    // ================================================================ tooltips (wrapped, clamped)
 
-    private void drawObserveHint(GuiGraphics g) {
-        int w = Math.max(160, width / 4), h = Math.round(w * 9f / 16f);
-        int x = 12, y = 12;
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xE0101520);
-        g.renderOutline(x - 2, y - 2, w + 4, h + 4, PANEL_BORDER);
-        int tex = CameraFovCompat.textureId();
-        if (tex >= 0) {
-            ScreenRenderer.drawGuiTexturedQuad(g, ScreenRenderer.textureIdentifier(tex), x, y, x + w, y + h, 0f, 1f, 0f, 1f, 0xFFFFFFFF);
-        } else {
-            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe").getString(), x + 4, y + 4, TEXT_DIM, true);
+    private void addTooltip(Component line, ChatFormatting color) {
+        tooltipLines.add(line.copy().withStyle(color));
+    }
+
+    private void addWrappedTooltip(String text, int maxWidth) {
+        if (text == null || text.isEmpty()) return;
+        for (FormattedCharSequence seq : font.split(Component.literal(text), maxWidth)) {
+            StringBuilder sb = new StringBuilder();
+            seq.accept((index, style, codePoint) -> {
+                sb.appendCodePoint(codePoint);
+                return true;
+            });
+            tooltipLines.add(Component.literal(sb.toString()).withStyle(ChatFormatting.GRAY));
         }
-        g.drawString(font, "（按住左键全屏）", x + 4, y + h - 12, TEXT_DIM, true);
     }
 
-    boolean wantsObserve() {
-        return observingHold || observeHover;
+    private void drawTooltip(GuiGraphics g, int mouseX, int mouseY) {
+        if (tooltipLines.isEmpty()) return;
+        int pad = 4;
+        int lineH = font.lineHeight + 2;
+        int maxW = 0;
+        for (Component c : tooltipLines) maxW = Math.max(maxW, font.width(c));
+        maxW = Math.min(maxW, Math.max(60, width - 20));
+        int boxW = maxW + pad * 2;
+        int boxH = tooltipLines.size() * lineH + pad * 2 - 2;
+        int x = mouseX + 10;
+        int y = mouseY - 8;
+        if (x + boxW > width - 4) x = mouseX - boxW - 10;
+        if (x < 4) x = 4;
+        if (y + boxH > height - 4) y = height - boxH - 4;
+        if (y < 4) y = 4;
+        g.fill(x, y, x + boxW, y + boxH, 0xF0100010);
+        g.renderOutline(x, y, boxW, boxH, 0xFF5000FF);
+        int ty = y + pad;
+        for (Component c : tooltipLines) {
+            String s = c.getString();
+            String clipped = font.width(s) > maxW ? font.plainSubstrByWidth(s, maxW) : s;
+            g.drawString(font, clipped, x + pad, ty, 0xFFFFFFFF, false);
+            ty += lineH;
+        }
+        tooltipLines.clear();
     }
 
-    boolean isObservingHold() {
-        return observingHold;
-    }
-
-    private void drawHoverTooltip(GuiGraphics g, int mouseX, int mouseY) {
-        Component tip = hoverTooltip;
-        hoverTooltip = null;
-        if (tip == null) return;
-        g.renderTooltip(font, tip, mouseX + 10, mouseY - 8);
-    }
-
-    private static Component tooltipSimple(Component title, Component body, int mx, int my) {
-        return body == null ? title.copy().withStyle(ChatFormatting.WHITE) : Component.literal("§e" + title.getString() + "\n§7" + body.getString());
-    }
-
-    private void drawButtonBox(GuiGraphics g, int x, int y, boolean hover, int fill) {
-        drawButtonBox(g, x, y, BTN, hover, fill);
-    }
+    // ================================================================ drawing helpers
 
     private void drawButtonBox(GuiGraphics g, int x, int y, int w, boolean hover, int fill) {
-        g.fill(x, y, x + w, y + BTN, hover ? 0xFF2B3A55 : fill);
+        g.fill(x, y, x + w, y + BTN, hover ? SELECTED_BG : fill);
         g.renderOutline(x, y, w, BTN, hover ? ACCENT : PANEL_BORDER);
     }
 
     private void drawIconLock(GuiGraphics g, int x, int y, int color) {
-        // Simple padlock: shackle + body
         int cx = x + BTN / 2;
         g.fill(cx - 3, y + 4, cx + 3, y + 8, color);
         g.fill(cx - 4, y + 8, cx + 4, y + 14, color);
@@ -906,17 +1622,17 @@ public class ImmersiveScreenScreen extends Screen {
     private void drawIcon(GuiGraphics g, int x, int y, int icon, int color) {
         int cx = x + BTN / 2, cy = y + BTN / 2;
         switch (icon) {
-            case 0 -> { // quality: bars
+            case 0 -> { // quality bars
                 g.fill(cx - 5, cy + 1, cx - 2, cy + 5, color);
                 g.fill(cx - 1, cy - 2, cx + 2, cy + 5, color);
                 g.fill(cx + 3, cy - 5, cx + 5, cy + 5, color);
             }
-            case 1 -> { // danmaku: speech bubble
+            case 1 -> { // danmaku bubble
                 g.fill(cx - 5, cy - 4, cx + 5, cy + 2, color);
                 g.fill(cx - 3, cy + 2, cx, cy + 5, color);
                 g.fill(cx - 3, cy - 1, cx + 3, cy, 0xFF10151F);
             }
-            case 2 -> { // danmaku settings: gear-ish
+            case 2 -> { // settings
                 g.fill(cx - 3, cy - 3, cx + 3, cy + 3, color);
                 g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFF10151F);
             }
@@ -924,28 +1640,46 @@ public class ImmersiveScreenScreen extends Screen {
                 g.fill(cx - 5, cy - 3, cx + 5, cy + 3, color);
                 g.drawString(font, "CC", cx - 5, cy - 3, 0xFF10151F, false);
             }
-            case 4 -> { // manage: play triangle + lines
+            case 4 -> { // manage: play triangle
                 g.fill(cx - 5, cy - 4, cx, cy, color);
                 g.fill(cx - 5, cy, cx, cy + 4, color);
             }
-            case 5 -> { // video type: 2D/3D boxes
+            case 5 -> { // queue: list lines + play
+                g.fill(cx - 5, cy - 5, cx + 2, cy - 3, color);
+                g.fill(cx - 5, cy - 1, cx + 2, cy + 1, color);
+                g.fill(cx - 5, cy + 3, cx, cy + 5, color);
+                g.fill(cx + 3, cy - 2, cx + 5, cy + 2, color);
+            }
+            case 6 -> { // video type
                 g.renderOutline(cx - 5, cy - 3, 5, 6, color);
                 g.fill(cx + 1, cy - 3, cx + 5, cy + 3, color);
             }
-            case 6 -> { // surface: globe
+            case 7 -> { // surface
                 g.renderOutline(cx - 4, cy - 4, 8, 8, color);
                 g.fill(cx - 4, cy - 1, cx + 4, cy + 1, color);
             }
-            case 7 -> { // fit
+            case 8 -> { // fit
                 g.renderOutline(cx - 5, cy - 4, 10, 8, color);
                 g.fill(cx - 3, cy - 2, cx + 3, cy + 2, color);
             }
-            case 8 -> { // audio exclusive: speaker
+            case 9 -> { // audio
                 g.fill(cx - 4, cy - 2, cx - 1, cy + 2, color);
                 g.fill(cx - 1, cy - 4, cx + 2, cy + 4, color);
                 g.fill(cx + 3, cy - 1, cx + 5, cy + 1, color);
             }
             default -> g.fill(cx - 2, cy - 2, cx + 2, cy + 2, color);
+        }
+    }
+
+    private void setCursorHidden(boolean hidden) {
+        if (cursorHidden == hidden) return;
+        cursorHidden = hidden;
+        try {
+            if (minecraft != null && minecraft.getWindow() != null) {
+                org.lwjgl.glfw.GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_CURSOR,
+                        hidden ? org.lwjgl.glfw.GLFW.GLFW_CURSOR_HIDDEN : org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -972,16 +1706,19 @@ public class ImmersiveScreenScreen extends Screen {
         return h > 0 ? String.format("%d:%02d:%02d", h, m, s) : String.format("%d:%02d", m, s);
     }
 
-    private void showCursor() {
-        if (minecraft == null) return;
-        if (minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
-            minecraft.mouseHandler.releaseMouse();
-        }
+    boolean isObservingHold() {
+        return observingHold;
     }
 
-    private void hideCursor() {
-        if (minecraft == null || cursorHidden) return;
-        cursorHidden = true;
+    boolean wantsObserve() {
+        return observingHold || (fade > 0.02f && isHoverObserveButton());
+    }
+
+    private boolean isHoverObserveButton() {
+        if (minecraft == null || minecraft.mouseHandler == null) return false;
+        double mx = minecraft.mouseHandler.xpos() / minecraft.getWindow().getGuiScale();
+        double my = minecraft.mouseHandler.ypos() / minecraft.getWindow().getGuiScale();
+        return isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN);
     }
 
     @Override

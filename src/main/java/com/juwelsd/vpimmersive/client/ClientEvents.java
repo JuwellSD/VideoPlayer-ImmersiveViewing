@@ -32,14 +32,10 @@ public final class ClientEvents {
         if (active == null || !active.wantsObserve()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        int winW = Math.max(160, mc.getWindow().getWidth());
-        int winH = Math.max(90, mc.getWindow().getHeight());
         if (active.isObservingHold()) {
-            CameraFovCompat.capture(mc, winW, winH);
+            WorldCapture.captureMain(mc, Math.max(160, mc.getMainRenderTarget().width), Math.max(90, mc.getMainRenderTarget().height));
         } else {
-            int w = Math.max(160, winW / 4);
-            int h = Math.max(90, Math.round(w * 9f / 16f));
-            CameraFovCompat.capture(mc, w, h);
+            WorldCapture.captureMain(mc, 320, 180);
         }
     }
 
