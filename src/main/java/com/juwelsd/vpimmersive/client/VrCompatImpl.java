@@ -1,16 +1,17 @@
 package com.juwelsd.vpimmersive.client;
 
+import com.github.squi2rel.vp.VideoPlayerClient;
+import com.github.squi2rel.vp.video.ClientVideoScreen;
 import com.juwelsd.vpimmersive.ImmersiveViewingMod;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
@@ -37,10 +38,6 @@ import org.vivecraft.client_vr.render.helpers.RenderHelper;
 final class VrCompatImpl {
     private static final Minecraft MC = Minecraft.getInstance();
 
-    private static TextureTarget leftTarget;
-    private static TextureTarget rightTarget;
-    private static int targetW, targetH;
-
     private static boolean savedForceGui;
     private static boolean savedForceGuiSet;
 
@@ -52,11 +49,7 @@ final class VrCompatImpl {
 
     private static int dragHand = -1;
     private static Vec3 dragLastPos;
-    private static boolean warnedMainTarget;
     private static boolean warnedWorldScreen;
-    private static boolean stereoActive;
-    private static java.lang.reflect.Field mainRenderTargetField;
-    private static boolean warnedMainTargetField;
 
     private VrCompatImpl() {}
 
@@ -132,133 +125,18 @@ final class VrCompatImpl {
         }
     }
 
-    // ================================================================ main video offscreen targets
-
-    private static void ensureTargets(int w, int h) {
-        w = Math.max(320, w);
-        h = Math.max(180, h);
-        if (leftTarget == null) {
-            leftTarget = new TextureTarget(w, h, false, false);
-        } else if (leftTarget.width != w || leftTarget.height != h) {
-            leftTarget.resize(w, h, false);
-        }
-        if (rightTarget == null) {
-            rightTarget = new TextureTarget(w, h, false, false);
-        } else if (rightTarget.width != w || rightTarget.height != h) {
-            rightTarget.resize(w, h, false);
-        }
-        targetW = w;
-        targetH = h;
-    }
-
-    static void renderMainTargets(Minecraft mc, int w, int h, boolean stereo3d, VrBridge.MainRenderer renderer) {
-        if (!isVrActive() || mc == null || w <= 0 || h <= 0) return;
-        int guiScale = Math.max(1, (int) mc.getWindow().getGuiScale());
-        ensureTargets(w * guiScale, h * guiScale);
-        stereoActive = stereo3d;
-        renderInto(mc, leftTarget, w, h, renderer, 0f, stereo3d ? 0.5f : 1f);
-        if (stereo3d) {
-            renderInto(mc, rightTarget, w, h, renderer, 0.5f, 1f);
-        }
-    }
-
-    /** Minecraft.mainRenderTarget is private; Vanilla RenderType output states bind it via getMainRenderTarget(). */
-    private static void setMainRenderTarget(Minecraft mc, RenderTarget target) {
-        try {
-            if (mainRenderTargetField == null) {
-                java.lang.reflect.Field found = null;
-                try {
-                    found = Minecraft.class.getDeclaredField("mainRenderTarget");
-                } catch (NoSuchFieldException ignored) {
-                    for (java.lang.reflect.Field f : Minecraft.class.getDeclaredFields()) {
-                        if (f.getType() == RenderTarget.class) {
-                            found = f;
-                            break;
-                        }
-                    }
-                }
-                if (found == null) throw new NoSuchFieldException("mainRenderTarget");
-                found.setAccessible(true);
-                mainRenderTargetField = found;
-            }
-            mainRenderTargetField.set(mc, target);
-        } catch (Throwable t) {
-            if (!warnedMainTargetField) {
-                warnedMainTargetField = true;
-                ImmersiveViewingMod.LOGGER.warn("Failed to swap Minecraft.mainRenderTarget for VR offscreen rendering", t);
-            }
-        }
-    }
-
-    private static void renderInto(Minecraft mc, TextureTarget target, int w, int h,
-                                   VrBridge.MainRenderer renderer, float u1, float u2) {
-        Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
-        RenderTarget oldMainTarget = mc.getMainRenderTarget();
-        boolean pushed = false;
-        try {
-            // Vanilla RenderType output states bind Minecraft.mainRenderTarget during setup;
-            // temporarily point it at our offscreen target, otherwise the GUI render types
-            // re-bind Vivecraft's GUI framebuffer and this target stays cleared black.
-            setMainRenderTarget(mc, target);
-            target.bindWrite(true);
-            target.setClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-            target.clear(Minecraft.ON_OSX);
-            RenderSystem.getModelViewStack().pushMatrix();
-            pushed = true;
-            RenderSystem.getModelViewStack().identity();
-            RenderSystem.getModelViewStack().translate(0.0f, 0.0f, -11000.0f);
-            RenderSystem.applyModelViewMatrix();
-            Matrix4f ortho = new Matrix4f().setOrtho(0.0f, (float) w, (float) h, 0.0f, 1000.0f, 21000.0f);
-            RenderSystem.setProjectionMatrix(ortho, VertexSorting.ORTHOGRAPHIC_Z);
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
-                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                    GlStateManager.SourceFactor.ONE,
-                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-            renderer.render(g, w, h, u1, u2);
-            g.flush();
-            mc.renderBuffers().bufferSource().endBatch();
-        } catch (Throwable t) {
-            if (!warnedMainTarget) {
-                warnedMainTarget = true;
-                ImmersiveViewingMod.LOGGER.warn("Failed to render VR floating video target", t);
-            }
-        } finally {
-            try {
-                if (pushed) {
-                    RenderSystem.getModelViewStack().popMatrix();
-                    RenderSystem.applyModelViewMatrix();
-                }
-                setMainRenderTarget(mc, oldMainTarget);
-                RenderSystem.setProjectionMatrix(oldProjection, VertexSorting.ORTHOGRAPHIC_Z);
-                // restore the GUI target bound by Vivecraft's GUI pass
-                if (oldMainTarget != null) {
-                    oldMainTarget.bindWrite(true);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static TextureTarget targetForPass(RenderPass pass) {
-        if (leftTarget == null || rightTarget == null) return null;
-        if (stereoActive && pass == RenderPass.RIGHT) return rightTarget;
-        return leftTarget;
-    }
-
     // ================================================================ world-space floating screen
 
-    /** Orientation that makes a +Z-facing quad at {@code screen} face the player's head at {@code eye}. */
+    /**
+     * Yaw-only orientation for a +Z-facing quad at {@code screen}: the top edge always stays
+     * aligned with world up (no head/wrist roll or pitch), while the face turns toward the player.
+     */
     private static Matrix4f faceRotation(Vec3 eye, Vec3 screen) {
         double lx = screen.x - eye.x;
-        double ly = screen.y - eye.y;
         double lz = screen.z - eye.z;
-        double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
-        if (len < 1.0e-5) return new Matrix4f();
-        float pitch = (float) Math.asin(Mth.clamp(ly / len, -1.0, 1.0));
+        if (lx * lx + lz * lz < 1.0e-8) return new Matrix4f().rotationY((float) Math.PI);
         float yaw = (float) (Math.PI + Math.atan2(lx, lz));
-        return new Matrix4f().rotationY(yaw).rotateX(pitch);
+        return new Matrix4f().rotationY(yaw);
     }
 
     private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
@@ -386,10 +264,25 @@ final class VrCompatImpl {
                 || pass == RenderPass.MIRROR || pass == RenderPass.CAMERA) {
             return;
         }
+        ClientVideoScreen screen = active.target();
+        if (screen == null) return;
+        int texId = screen.displayTextureId();
+        if (texId < 0) return;
+        int tw = Math.max(1, screen.displayTextureWidth());
+        int th = Math.max(1, screen.displayTextureHeight());
+        boolean stereo = screen.stereo3d;
+        float u1 = 0f;
+        float u2 = 1f;
+        if (stereo) {
+            if (pass == RenderPass.RIGHT) {
+                u1 = 0.5f;
+                u2 = 1f;
+            } else {
+                u2 = 0.5f;
+            }
+        }
         VRData data = dh.vrPlayer.vrdata_world_render;
         if (data == null) return;
-        TextureTarget tex = targetForPass(pass);
-        if (tex == null) return;
         float oldFogStart = Float.NaN;
         try {
             Vec3[] pos = new Vec3[1];
@@ -402,7 +295,27 @@ final class VrCompatImpl {
             float scale = (float) (Math.max(0.2, ClientConfig.get().vrSize) * data.worldScale);
             mat.scale(scale, scale, scale);
 
-            RenderSystem.setShaderTexture(0, tex.getColorTextureId());
+            float contentAspect = tw * (u2 - u1) / (float) th;
+            float boxW = 1.5f;
+            float boxH = 1.5f * 9f / 16f;
+            float halfW;
+            float halfH;
+            if (active.fitStretch()) {
+                halfW = boxW * 0.5f;
+                halfH = boxH * 0.5f;
+            } else if (contentAspect > 16f / 9f) {
+                halfW = boxW * 0.5f;
+                halfH = halfW / contentAspect;
+            } else {
+                halfH = boxH * 0.5f;
+                halfW = halfH * contentAspect;
+            }
+
+            float brightness = VideoPlayerClient.config == null ? 1f
+                    : Mth.clamp(VideoPlayerClient.config.brightness / 100f, 0f, 1f);
+            int br = (int) (brightness * 255f);
+            int color = 0xFF000000 | (br << 16) | (br << 8) | br;
+
             oldFogStart = RenderSystem.getShaderFogStart();
             RenderSystem.setShaderFogStart(Float.MAX_VALUE);
             RenderSystem.enableBlend();
@@ -412,9 +325,15 @@ final class VrCompatImpl {
             RenderSystem.depthFunc(GL11C.GL_ALWAYS);
             RenderSystem.depthMask(true);
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            tex.bindRead();
-            RenderHelper.drawSizedQuadFullbright(16f, 9f, 1.5f, new float[]{1f, 1f, 1f, 1f}, mat,
-                    GameRenderer::getRendertypeEntityTranslucentShader);
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, texId);
+            BufferBuilder bb = Tesselator.getInstance()
+                    .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            bb.addVertex(mat, -halfW, halfH, 0f).setUv(u1, 0f).setColor(color);
+            bb.addVertex(mat, -halfW, -halfH, 0f).setUv(u1, 1f).setColor(color);
+            bb.addVertex(mat, halfW, -halfH, 0f).setUv(u2, 1f).setColor(color);
+            bb.addVertex(mat, halfW, halfH, 0f).setUv(u2, 0f).setColor(color);
+            BufferUploader.drawWithShader(bb.buildOrThrow());
         } catch (Throwable t) {
             if (!warnedWorldScreen) {
                 warnedWorldScreen = true;

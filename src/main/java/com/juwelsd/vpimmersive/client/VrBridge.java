@@ -1,7 +1,5 @@
 package com.juwelsd.vpimmersive.client;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
@@ -11,11 +9,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
  */
 public final class VrBridge {
     private VrBridge() {}
-
-    /** Callback to draw one eye's frame into a VR offscreen target (u1..u2 selects the eye half of the video). */
-    public interface MainRenderer {
-        void render(GuiGraphics g, int w, int h, float u1, float u2);
-    }
 
     private static Boolean loaded;
 
@@ -59,14 +52,6 @@ public final class VrBridge {
         if (!available()) return;
         try {
             VrCompatImpl.updateHandPanel();
-        } catch (Throwable ignored) {
-        }
-    }
-
-    public static void renderMainTargets(Minecraft mc, int w, int h, boolean stereo3d, MainRenderer renderer) {
-        if (!available()) return;
-        try {
-            VrCompatImpl.renderMainTargets(mc, w, h, stereo3d, renderer);
         } catch (Throwable ignored) {
         }
     }

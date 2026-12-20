@@ -442,7 +442,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint"), width / 2, 7, ACCENT);
     }
 
-    private boolean fitStretch() {
+    boolean fitStretch() {
         Boolean override = ClientConfig.get().fitOverride(ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name));
         return override != null ? override : target.fill;
     }
@@ -1995,17 +1995,11 @@ public class ImmersiveScreenScreen extends Screen {
             drawTooltip(g, mouseX, mouseY);
         }
 
-        // Flush all hand-UI geometry to Vivecraft's GUI framebuffer before switching targets.
+        // Flush all hand-UI geometry to Vivecraft's GUI framebuffer.
         try {
             g.flush();
             minecraft.renderBuffers().bufferSource().endBatch();
         } catch (Throwable ignored) {
-        }
-
-        if (!vrScreenHidden) {
-            int fw = width, fh = height;
-            VrBridge.renderMainTargets(minecraft, fw, fh, target != null && target.stereo3d,
-                    (mg, w, h, u1, u2) -> drawVideoInto(mg, w, h, u1, u2));
         }
     }
 
