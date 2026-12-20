@@ -44,6 +44,8 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         }
         ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
         if (helmet.is(ModItems.IMMERSIVE_GLASSES.get())) return helmet;
+        // While watching, always show glasses on the head even if they were only held in hand.
+        if (ClientState.isWatching(player.getUUID())) return new ItemStack(ModItems.IMMERSIVE_GLASSES.get());
         return ItemStack.EMPTY;
     }
 

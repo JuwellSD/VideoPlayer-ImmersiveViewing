@@ -4,21 +4,28 @@ import com.github.squi2rel.vp.video.ClientVideoArea;
 import com.github.squi2rel.vp.video.ClientVideoScreen;
 import com.juwelsd.vpimmersive.ImmersiveViewingMod;
 import com.juwelsd.vpimmersive.item.ModItems;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.PlayerItemInHandLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.minecraft.client.renderer.entity.RenderLayerParent;
 
 import java.util.List;
 
@@ -81,26 +88,48 @@ public final class ClientEvents {
     public static void onAddLayers(EntityRenderersEvent.AddLayers event) {
         for (var model : event.getSkins()) {
             var renderer = event.getSkin(model);
-            if (renderer instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?> ler) {
+            if (renderer instanceof PlayerRenderer pr) {
+                replaceHandLayer(pr, new WatchingHandsLayer((RenderLayerParent) pr, event.getContext().getItemInHandRenderer()));
+            }
+            if (renderer instanceof LivingEntityRenderer<?, ?> ler) {
                 addLayer(ler, new HeadGlassesLayer((RenderLayerParent) renderer));
             }
         }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void addLayer(net.minecraft.client.renderer.entity.LivingEntityRenderer ler, net.minecraft.client.renderer.entity.layers.RenderLayer layer) {
+    private static void addLayer(LivingEntityRenderer ler, RenderLayer layer) {
         try {
-            java.lang.reflect.Method m = net.minecraft.client.renderer.entity.LivingEntityRenderer.class.getDeclaredMethod("addLayer", net.minecraft.client.renderer.entity.layers.RenderLayer.class);
+            java.lang.reflect.Method m = LivingEntityRenderer.class.getDeclaredMethod("addLayer", RenderLayer.class);
             m.setAccessible(true);
             m.invoke(ler, layer);
         } catch (Throwable t) {
             try {
-                java.lang.reflect.Field f = net.minecraft.client.renderer.entity.LivingEntityRenderer.class.getDeclaredField("layers");
+                java.lang.reflect.Field f = LivingEntityRenderer.class.getDeclaredField("layers");
                 f.setAccessible(true);
-                ((List<net.minecraft.client.renderer.entity.layers.RenderLayer>) f.get(ler)).add(layer);
+                ((List<RenderLayer>) f.get(ler)).add(layer);
             } catch (Throwable ignored) {
                 ImmersiveViewingMod.LOGGER.warn("Failed to add head glasses layer", ignored);
             }
+        }
+    }
+
+    /** Swap the vanilla PlayerItemInHandLayer for one that hides held items while its owner is watching. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void replaceHandLayer(LivingEntityRenderer ler, RenderLayer replacement) {
+        try {
+            java.lang.reflect.Field f = LivingEntityRenderer.class.getDeclaredField("layers");
+            f.setAccessible(true);
+            List<RenderLayer> layers = (List<RenderLayer>) f.get(ler);
+            for (int i = 0; i < layers.size(); i++) {
+                if (layers.get(i) instanceof PlayerItemInHandLayer) {
+                    layers.set(i, replacement);
+                    return;
+                }
+            }
+            ImmersiveViewingMod.LOGGER.warn("PlayerItemInHandLayer not found; held items will not be hidden while watching");
+        } catch (Throwable t) {
+            ImmersiveViewingMod.LOGGER.warn("Failed to replace player hand layer", t);
         }
     }
 
@@ -161,9 +190,31 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onNameTag(RenderNameTagEvent event) {
-        if (event.getEntity() instanceof net.minecraft.world.entity.player.Player p && ClientState.isWatching(p.getUUID())) {
-            Component watching = Component.translatable("entity.videoplayer_immersiveviewing.watching").withStyle(ChatFormatting.YELLOW);
-            event.setContent(Component.empty().append(event.getOriginalContent()).append(Component.literal(" ")).append(watching));
+        if (!(event.getEntity() instanceof net.minecraft.world.entity.player.Player p) || !ClientState.isWatching(p.getUUID())) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            var dispatcher = mc.getEntityRenderDispatcher();
+            if (dispatcher.distanceToSqr(p) > 4096.0) return;
+            Vec3 attach = p.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, p.getViewYRot(event.getPartialTick()));
+            if (attach == null) return;
+            PoseStack pose = event.getPoseStack();
+            pose.pushPose();
+            pose.translate(attach.x, attach.y + 0.5, attach.z);
+            pose.mulPose(dispatcher.cameraOrientation());
+            pose.scale(0.025f, -0.025f, 0.025f);
+            // Second line under the vanilla name tag: one blank gap, then 75% size text.
+            pose.translate(0f, 10.5f, 0f);
+            pose.scale(0.75f, 0.75f, 1f);
+            Component text = Component.translatable("entity.videoplayer_immersiveviewing.watching").withStyle(ChatFormatting.YELLOW);
+            Font font = event.getEntityRenderer().getFont();
+            float x = -font.width(text) / 2f;
+            int bg = ((int) (mc.options.getBackgroundOpacity(0.25f) * 255f)) << 24;
+            var matrix = pose.last().pose();
+            var buffer = event.getMultiBufferSource();
+            font.drawInBatch(text, x, 0f, 0x20FFFFFF, false, matrix, buffer, Font.DisplayMode.SEE_THROUGH, bg, event.getPackedLight());
+            font.drawInBatch(text, x, 0f, 0xFFFFFFFF, false, matrix, buffer, Font.DisplayMode.NORMAL, 0, event.getPackedLight());
+            pose.popPose();
+        } catch (Throwable ignored) {
         }
     }
 

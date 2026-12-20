@@ -129,6 +129,9 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     protected void init() {
         ClientState.setActiveScreen(this);
+        if (minecraft != null && minecraft.player != null) {
+            ClientState.setWatching(minecraft.player.getUUID(), true);
+        }
         globalLocked = true;
         openMenu = null;
         danmakuPanelOpen = false;
@@ -204,6 +207,9 @@ public class ImmersiveScreenScreen extends Screen {
         observingHold = false;
         AudioExclusive.restore();
         ClientState.setActiveScreen(null);
+        if (minecraft != null && minecraft.player != null) {
+            ClientState.setWatching(minecraft.player.getUUID(), false);
+        }
         PacketDistributor.sendToServer(new WatchStatePayload(false));
         try {
             if (minecraft != null && minecraft.mouseHandler != null && minecraft.mouseHandler.isMouseGrabbed()) {
@@ -1015,15 +1021,15 @@ public class ImmersiveScreenScreen extends Screen {
         queueOpen = true;
         computeQueueWindow();
         if (queueInput == null) {
-            queueInput = new EditBox(font, qX + 12, qY + qH - 34, qW - 12 - 12 - 56 - 6, 18, Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint"));
+            queueInput = new EditBox(font, qX + 16, qY + qH - 34 + 5, qW - 12 - 12 - 56 - 6 - 8, 18, Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint"));
             queueInput.setMaxLength(VideoScreen.MAX_PLAY_URL_LENGTH);
             queueInput.setHint(Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint").withStyle(ChatFormatting.DARK_GRAY));
             queueInput.setBordered(false);
         }
-        // re-position
-        queueInput.setX(qX + 12);
-        queueInput.setY(qY + qH - 34);
-        queueInput.setWidth(qW - 12 - 12 - 56 - 6);
+        // re-position (bordered=false EditBox draws text flush at its own x/y, so inset it inside our frame)
+        queueInput.setX(qX + 16);
+        queueInput.setY(qY + qH - 34 + 5);
+        queueInput.setWidth(qW - 12 - 12 - 56 - 6 - 8);
         queueInput.setVisible(true);
         addRenderableWidget(queueInput);
         queueScroll = 0;
@@ -1040,9 +1046,9 @@ public class ImmersiveScreenScreen extends Screen {
     private void drawQueueWindow(GuiGraphics g, int mouseX, int mouseY) {
         computeQueueWindow();
         if (queueInput != null) {
-            queueInput.setX(qX + 12);
-            queueInput.setY(qY + qH - 34);
-            queueInput.setWidth(qW - 12 - 12 - 56 - 6);
+            queueInput.setX(qX + 16);
+            queueInput.setY(qY + qH - 34 + 5);
+            queueInput.setWidth(qW - 12 - 12 - 56 - 6 - 8);
         }
         // shadow + frame
         g.fill(qX + 3, qY + 3, qX + qW + 3, qY + qH + 3, 0x60000000);
@@ -1707,9 +1713,12 @@ public class ImmersiveScreenScreen extends Screen {
                 g.fill(cx - 3, cy - 3, cx + 3, cy + 3, color);
                 g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFF10151F);
             }
-            case 3 -> { // CC
-                g.fill(cx - 5, cy - 3, cx + 5, cy + 3, color);
-                g.drawString(font, "CC", cx - 5, cy - 3, 0xFF10151F, false);
+            case 3 -> { // CC: a single big C
+                g.pose().pushPose();
+                g.pose().translate(cx, cy - 5, 0);
+                g.pose().scale(1.5f, 1.5f, 1f);
+                g.drawString(font, "C", -4, 0, color, false);
+                g.pose().popPose();
             }
             case 4 -> { // manage: play triangle
                 g.fill(cx - 5, cy - 4, cx, cy, color);
