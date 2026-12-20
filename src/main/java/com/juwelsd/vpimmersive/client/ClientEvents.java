@@ -195,10 +195,7 @@ public final class ClientEvents {
         try {
             var canRender = event.canRender();
             if (canRender.isFalse()) return;
-            if (canRender.isDefault()) {
-                net.minecraft.client.renderer.entity.EntityRenderer raw = event.getEntityRenderer();
-                if (!raw.shouldShowName(p)) return;
-            }
+            if (canRender.isDefault() && !rendererShouldShowName(event.getEntityRenderer(), p)) return;
             Minecraft mc = Minecraft.getInstance();
             var dispatcher = mc.getEntityRenderDispatcher();
             if (dispatcher.distanceToSqr(p) > 4096.0) return;
@@ -222,6 +219,17 @@ public final class ClientEvents {
             font.drawInBatch(text, x, 0f, 0xFFFFFFFF, false, matrix, buffer, Font.DisplayMode.NORMAL, 0, event.getPackedLight());
             pose.popPose();
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean rendererShouldShowName(net.minecraft.client.renderer.entity.EntityRenderer<?> renderer, net.minecraft.world.entity.Entity entity) {
+        try {
+            java.lang.reflect.Method m = net.minecraft.client.renderer.entity.EntityRenderer.class.getDeclaredMethod("shouldShowName", net.minecraft.world.entity.Entity.class);
+            m.setAccessible(true);
+            Object r = m.invoke(renderer, entity);
+            return r instanceof Boolean b && b;
+        } catch (Throwable t) {
+            return !entity.isInvisible();
         }
     }
 
