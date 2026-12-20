@@ -1,0 +1,58 @@
+package com.juwelsd.vpimmersive.client;
+
+import com.juwelsd.vpimmersive.item.ModItems;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+
+/** Renders the Immersive Viewing glasses on a player's head (Curios head slot, vanity wear, or watching). */
+public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+    public HeadGlassesLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
+        super(parent);
+    }
+
+    @Override
+    public void render(PoseStack pose, MultiBufferSource buffer, int packedLight, AbstractClientPlayer player,
+                       float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+        ItemStack glasses = glassesOn(player);
+        if (glasses.isEmpty()) return;
+        pose.pushPose();
+        getParentModel().head.translateAndRotate(pose);
+        // Position glasses at the front of the head
+        pose.translate(0.0f, 0.0f, 0.0f);
+        pose.scale(0.625f, -0.625f, -0.625f);
+        pose.translate(0.0f, 0.0f, -0.25f);
+        com.mojang.blaze3d.vertex.PoseStack p = pose;
+        net.minecraft.client.Minecraft.getInstance().getItemRenderer().renderStatic(
+                player, glasses, ItemDisplayContext.HEAD, false, p, buffer, player.level(), packedLight,
+                OverlayTexture.NO_OVERLAY, player.getId());
+        pose.popPose();
+    }
+
+    public static ItemStack glassesOn(AbstractClientPlayer player) {
+        try {
+            ItemStack curio = firstCurioGlasses(player);
+            if (!curio.isEmpty()) return curio;
+        } catch (Throwable ignored) {
+        }
+        ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
+        if (helmet.is(ModItems.IMMERSIVE_GLASSES.get())) return helmet;
+        return ItemStack.EMPTY;
+    }
+
+    private static ItemStack firstCurioGlasses(AbstractClientPlayer player) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("curios")) return ItemStack.EMPTY;
+        return CuriosCompat.findGlasses(player);
+    }
+
+    public static boolean isWearing(AbstractClientPlayer player) {
+        return !glassesOn(player).isEmpty();
+    }
+}

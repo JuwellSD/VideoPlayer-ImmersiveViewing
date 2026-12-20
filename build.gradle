@@ -1,0 +1,77 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version "${moddev_version}"
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "${mod_id}-NeoForge-${minecraft_version}"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client { client() }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'IllusiveC4 (Curios)'
+        url = 'https://maven.theillusivec4.top/'
+    }
+    maven {
+        name = 'Modrinth (VideoPlayer)'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    // VideoPlayer (squi2rel) — 服务器使用 2.0.5 二次构建；Modrinth 2.0.4 的 ClientVideoScreen 已包含 playbackVolume 等接口，
+    // 与服务器 2.0.5 的公共 API 一致，用作编译期依赖。
+    compileOnly "maven.modrinth:videoplayer:2.0.4"
+    compileOnly "top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1:api"
+    runtimeOnly "maven.modrinth:videoplayer:2.0.4"
+    runtimeOnly "top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand(version: project.version)
+    }
+}

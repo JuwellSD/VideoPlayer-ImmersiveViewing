@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GSG",
+    "S S"
+  ],
+  "key": {
+    "G": "#minecraft:glass_panes",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "count": 1,
+    "id": "videoplayer_immersiveviewing:immersive_glasses"
+  }
+}

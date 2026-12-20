@@ -1,0 +1,75 @@
+package com.juwelsd.vpimmersive.client;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.juwelsd.vpimmersive.ImmersiveViewingMod;
+import net.minecraft.client.Minecraft;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Local-only preferences (fit per screen, audio exclusive toggle). */
+public final class ClientConfig {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static ClientConfig instance;
+
+    public boolean audioExclusive = false;
+    /** keys: server|dim|area|screen -> "stretch" / "auto" */
+    public Map<String, String> fit = new LinkedHashMap<>();
+
+    private ClientConfig() {}
+
+    public static ClientConfig get() {
+        if (instance == null) instance = load();
+        return instance;
+    }
+
+    private static Path path() {
+        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("videoplayer_immersiveviewing.json");
+    }
+
+    private static ClientConfig load() {
+        try {
+            Path p = path();
+            if (Files.exists(p)) {
+                ClientConfig c = GSON.fromJson(Files.readString(p), ClientConfig.class);
+                if (c != null) {
+                    if (c.fit == null) c.fit = new LinkedHashMap<>();
+                    return c;
+                }
+            }
+        } catch (Exception e) {
+            ImmersiveViewingMod.LOGGER.warn("Failed to read immersive viewing config", e);
+        }
+        return new ClientConfig();
+    }
+
+    public void save() {
+        try {
+            Path p = path();
+            Files.createDirectories(p.getParent());
+            Files.writeString(p, GSON.toJson(this));
+        } catch (Exception e) {
+            ImmersiveViewingMod.LOGGER.warn("Failed to save immersive viewing config", e);
+        }
+    }
+
+    public static String key(String server, String dim, String area, String screen) {
+        return (server == null ? "" : server) + "|" + (dim == null ? "" : dim) + "|" + (area == null ? "" : area) + "|" + (screen == null ? "" : screen);
+    }
+
+    /** Returns local fit override (true = stretch) or null to follow the screen's global setting. */
+    public Boolean fitOverride(String key) {
+        String v = fit.get(key);
+        if ("stretch".equals(v)) return Boolean.TRUE;
+        if ("auto".equals(v)) return Boolean.FALSE;
+        return null;
+    }
+
+    public void setFit(String key, boolean stretch) {
+        fit.put(key, stretch ? "stretch" : "auto");
+        save();
+    }
+}
