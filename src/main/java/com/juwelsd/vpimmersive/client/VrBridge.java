@@ -95,4 +95,12 @@ public final class VrBridge {
         } catch (Throwable ignored) {
         }
     }
+
+    public static void updateGripDrag() {
+        if (!available()) return;
+        try {
+            VrCompatImpl.updateGripDrag();
+        } catch (Throwable ignored) {
+        }
+    }
 }

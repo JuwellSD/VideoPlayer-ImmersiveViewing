@@ -1,5 +1,5 @@
 {
-  "item.videoplayer_immersiveviewing.immersive_glasses": "沉浸式观影",
+  "item.videoplayer_immersiveviewing.immersive_glasses": "沉浸观影镜",
   "entity.videoplayer_immersiveviewing.watching": "沉浸观影中…",
   "item.videoplayer_immersiveviewing.immersive_glasses.tooltip": "手持右键屏幕进入沉浸观影；可佩戴在头部起装饰作用",
   "message.videoplayer_immersiveviewing.not_in_area": "你当前不在观影区，无法全屏观看",
@@ -75,5 +75,10 @@
   "gui.videoplayer_immersiveviewing.vr.size_value": "大小: %s×",
   "gui.videoplayer_immersiveviewing.vr.follow": "跟随方式",
   "gui.videoplayer_immersiveviewing.vr.follow.start": "启动跟随",
-  "gui.videoplayer_immersiveviewing.vr.follow.stop": "停止跟随"
+  "gui.videoplayer_immersiveviewing.vr.follow.stop": "停止跟随",
+  "gui.videoplayer_immersiveviewing.vr.hide_ui": "隐藏特定界面",
+  "gui.videoplayer_immersiveviewing.vr.hide_arm": "隐藏手臂界面",
+  "gui.videoplayer_immersiveviewing.vr.show_arm": "显示手臂界面",
+  "gui.videoplayer_immersiveviewing.vr.hide_screen": "隐藏悬浮屏",
+  "gui.videoplayer_immersiveviewing.vr.show_screen": "显示悬浮屏"
 }

@@ -1,6 +1,8 @@
 package com.juwelsd.vpimmersive.client;
 
+import com.juwelsd.vpimmersive.ImmersiveViewingMod;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.client.Minecraft;
@@ -15,11 +17,14 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11C;
 import org.vivecraft.api.client.VRClientAPI;
 import org.vivecraft.api.client.data.RenderPass;
+import org.vivecraft.client.VivecraftVRMod;
 import org.vivecraft.client_vr.ClientDataHolderVR;
 import org.vivecraft.client_vr.VRData;
 import org.vivecraft.client_vr.VRState;
 import org.vivecraft.client_vr.gameplay.VRPlayer;
 import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
+import org.vivecraft.client_vr.provider.ControllerType;
+import org.vivecraft.client_vr.provider.HandedKeyBinding;
 import org.vivecraft.client_vr.provider.MCVR;
 import org.vivecraft.client_vr.render.helpers.RenderHelper;
 
@@ -44,6 +49,12 @@ final class VrCompatImpl {
     private static Vec3 lastFollowPos;
     private static Matrix4f lastFollowRot;
 
+    private static int dragHand = -1;
+    private static Vec3 dragLastPos;
+    private static boolean warnedMainTarget;
+    private static boolean warnedWorldScreen;
+    private static boolean stereoActive;
+
     private VrCompatImpl() {}
 
     static boolean isVrActive() {
@@ -60,11 +71,21 @@ final class VrCompatImpl {
             }
         } catch (Throwable ignored) {
         }
+        try {
+            ClientConfig cfg = ClientConfig.get();
+            if (!cfg.vrFollow) {
+                cfg.vrFollow = true;
+                cfg.save();
+            }
+        } catch (Throwable ignored) {
+        }
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
         lastFollowPos = null;
         lastFollowRot = null;
+        dragHand = -1;
+        dragLastPos = null;
     }
 
     static void exit() {
@@ -131,6 +152,7 @@ final class VrCompatImpl {
         if (!isVrActive() || mc == null || w <= 0 || h <= 0) return;
         int guiScale = Math.max(1, (int) mc.getWindow().getGuiScale());
         ensureTargets(w * guiScale, h * guiScale);
+        stereoActive = stereo3d;
         renderInto(mc, leftTarget, w, h, renderer, 0f, stereo3d ? 0.5f : 1f);
         if (stereo3d) {
             renderInto(mc, rightTarget, w, h, renderer, 0.5f, 1f);
@@ -142,6 +164,7 @@ final class VrCompatImpl {
         Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         try {
             target.bindWrite(true);
+            target.setClearColor(0.0f, 0.0f, 0.0f, 1.0f);
             target.clear(Minecraft.ON_OSX);
             RenderSystem.getModelViewStack().pushMatrix();
             RenderSystem.getModelViewStack().identity();
@@ -149,13 +172,22 @@ final class VrCompatImpl {
             RenderSystem.applyModelViewMatrix();
             Matrix4f ortho = new Matrix4f().setOrtho(0.0f, (float) w, (float) h, 0.0f, 1000.0f, 21000.0f);
             RenderSystem.setProjectionMatrix(ortho, VertexSorting.ORTHOGRAPHIC_Z);
+            RenderSystem.enableBlend();
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
             renderer.render(g, w, h, u1, u2);
             g.flush();
             mc.renderBuffers().bufferSource().endBatch();
             RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.applyModelViewMatrix();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            if (!warnedMainTarget) {
+                warnedMainTarget = true;
+                ImmersiveViewingMod.LOGGER.warn("Failed to render VR floating video target", t);
+            }
         } finally {
             try {
                 RenderSystem.setProjectionMatrix(oldProjection, VertexSorting.ORTHOGRAPHIC_Z);
@@ -170,11 +202,23 @@ final class VrCompatImpl {
 
     private static TextureTarget targetForPass(RenderPass pass) {
         if (leftTarget == null || rightTarget == null) return null;
-        if (pass == RenderPass.RIGHT) return rightTarget;
+        if (stereoActive && pass == RenderPass.RIGHT) return rightTarget;
         return leftTarget;
     }
 
     // ================================================================ world-space floating screen
+
+    /** Orientation that makes a +Z-facing quad at {@code screen} face the player's head at {@code eye}. */
+    private static Matrix4f faceRotation(Vec3 eye, Vec3 screen) {
+        double lx = screen.x - eye.x;
+        double ly = screen.y - eye.y;
+        double lz = screen.z - eye.z;
+        double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        if (len < 1.0e-5) return new Matrix4f();
+        float pitch = (float) Math.asin(Mth.clamp(ly / len, -1.0, 1.0));
+        float yaw = (float) (Math.PI + Math.atan2(lx, lz));
+        return new Matrix4f().rotationY(yaw).rotateX(pitch);
+    }
 
     private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
         Vec3 hp = data.hmd.getPosition();
@@ -183,42 +227,39 @@ final class VrCompatImpl {
         dir.div(len);
         double dist = Math.max(0.5, ClientConfig.get().vrDistance) * data.worldScale;
         Vec3 pos = new Vec3(hp.x + dir.x * dist, hp.y + dir.y * dist, hp.z + dir.z * dist);
-        float pitch = (float) Math.asin(Mth.clamp(dir.y, -1.0f, 1.0f));
-        float yaw = (float) (Math.PI + Math.atan2(dir.x, dir.z));
-        Matrix4f rot = new Matrix4f().rotationY(yaw).rotateX(pitch);
         posOut[0] = pos;
-        rotOut[0] = rot;
+        rotOut[0] = faceRotation(hp, pos);
+    }
+
+    private static void captureFixedFrom(VRData data) {
+        Vec3[] p = new Vec3[1];
+        Matrix4f[] r = new Matrix4f[1];
+        computeFollowTransform(data, p, r);
+        fixedPos = p[0];
+        fixedRot = r[0];
+        fixedInitialized = true;
+        dragHand = -1;
+        dragLastPos = null;
     }
 
     private static void resolveTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
         ClientConfig cfg = ClientConfig.get();
-        Vec3 fPos = lastFollowPos;
-        Matrix4f fRot = lastFollowRot;
-        // Keep the follow transform fresh for a potential stop-follow click.
-        Vec3[] curPos = new Vec3[1];
-        Matrix4f[] curRot = new Matrix4f[1];
-        computeFollowTransform(data, curPos, curRot);
-        lastFollowPos = curPos[0];
-        lastFollowRot = curRot[0];
-        fPos = lastFollowPos;
-        fRot = lastFollowRot;
         if (cfg.vrFollow) {
-            posOut[0] = fPos;
-            rotOut[0] = fRot;
-        } else {
-            if (!fixedInitialized || fixedPos == null || fixedRot == null) {
-                fixedPos = fPos;
-                fixedRot = new Matrix4f(fRot);
-                fixedInitialized = true;
-            }
-            posOut[0] = fixedPos;
-            rotOut[0] = fixedRot;
+            computeFollowTransform(data, posOut, rotOut);
+            return;
         }
+        if (!fixedInitialized || fixedPos == null || fixedRot == null) {
+            captureFixedFrom(data);
+        }
+        posOut[0] = fixedPos;
+        rotOut[0] = fixedRot;
     }
 
     static void onFollowChanged(boolean follow) {
         if (follow) {
             fixedInitialized = false;
+            dragHand = -1;
+            dragLastPos = null;
         } else {
             captureFixed();
         }
@@ -228,25 +269,73 @@ final class VrCompatImpl {
         try {
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
             if (dh == null || dh.vrPlayer == null || dh.vrPlayer.vrdata_world_render == null) return;
-            if (lastFollowPos == null || lastFollowRot == null) {
-                Vec3[] p = new Vec3[1];
-                Matrix4f[] r = new Matrix4f[1];
-                computeFollowTransform(dh.vrPlayer.vrdata_world_render, p, r);
-                lastFollowPos = p[0];
-                lastFollowRot = r[0];
-            }
-            fixedPos = lastFollowPos;
-            fixedRot = new Matrix4f(lastFollowRot);
-            fixedInitialized = true;
+            captureFixedFrom(dh.vrPlayer.vrdata_world_render);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** While not following, holding either controller's grip moves the fixed screen; it keeps facing the player while moved. */
+    static void updateGripDrag() {
+        if (!isVrActive()) return;
+        ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+        if (dh == null || dh.vrPlayer == null) return;
+        VRData data = dh.vrPlayer.vrdata_world_render;
+        if (data == null) return;
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.vrFollow) {
+            dragHand = -1;
+            dragLastPos = null;
+            return;
+        }
+        if (!fixedInitialized || fixedPos == null || fixedRot == null) return;
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        boolean screenHidden = active != null && active.isFloatingScreenHidden();
+        HandedKeyBinding grab = VivecraftVRMod.INSTANCE.keyClimbeyGrab;
+        boolean leftDown = grab.isDown(ControllerType.LEFT);
+        boolean rightDown = grab.isDown(ControllerType.RIGHT);
+        if (dragHand >= 0) {
+            boolean stillDown = dragHand == MCVR.LEFT_CONTROLLER ? leftDown : rightDown;
+            if (!stillDown) {
+                // Keep the last facing rotation when released.
+                dragHand = -1;
+                dragLastPos = null;
+                return;
+            }
+            applyDrag(data, dragHand);
+            return;
+        }
+        if (screenHidden || (!leftDown && !rightDown)) return;
+        dragHand = leftDown ? MCVR.LEFT_CONTROLLER : MCVR.RIGHT_CONTROLLER;
+        dragLastPos = RenderHelper.getControllerRenderPos(dragHand);
+        fixedRot = faceRotation(data.hmd.getPosition(), fixedPos);
+        applyDrag(data, dragHand);
+    }
+
+    private static void applyDrag(VRData data, int hand) {
+        Vec3 cur = RenderHelper.getControllerRenderPos(hand);
+        if (dragLastPos != null) {
+            Vec3 delta = cur.subtract(dragLastPos);
+            if (delta.lengthSqr() > 1.0e-10) {
+                Vec3 moved = fixedPos.add(delta);
+                Vec3 hmd = data.hmd.getPosition();
+                Vec3 fromHead = moved.subtract(hmd);
+                double dist = fromHead.length();
+                double minDist = 0.5;
+                if (dist < minDist && dist > 1.0e-5) {
+                    moved = hmd.add(fromHead.scale(minDist / dist));
+                }
+                fixedPos = moved;
+            }
+        }
+        dragLastPos = cur;
+        fixedRot = faceRotation(data.hmd.getPosition(), fixedPos);
     }
 
     /** Called on RenderLevelStageEvent.AFTER_PARTICLES for every VR eye pass. */
     static void renderWorldScreen(RenderLevelStageEvent event) {
         if (!isVrActive()) return;
         ImmersiveScreenScreen active = ClientState.activeScreen();
-        if (active == null) return;
+        if (active == null || active.isFloatingScreenHidden()) return;
         ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
         if (dh == null || dh.vrPlayer == null) return;
         RenderPass pass = dh.currentPass;
@@ -280,9 +369,14 @@ final class VrCompatImpl {
             RenderSystem.depthFunc(GL11C.GL_ALWAYS);
             RenderSystem.depthMask(true);
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            tex.bindRead();
             RenderHelper.drawSizedQuadFullbright(16f, 9f, 1.5f, new float[]{1f, 1f, 1f, 1f}, mat,
                     GameRenderer::getRendertypeEntityTranslucentShader);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            if (!warnedWorldScreen) {
+                warnedWorldScreen = true;
+                ImmersiveViewingMod.LOGGER.warn("Failed to render VR floating video screen", t);
+            }
         } finally {
             if (!Float.isNaN(oldFogStart)) RenderSystem.setShaderFogStart(oldFogStart);
             RenderSystem.depthFunc(GL11C.GL_LEQUAL);

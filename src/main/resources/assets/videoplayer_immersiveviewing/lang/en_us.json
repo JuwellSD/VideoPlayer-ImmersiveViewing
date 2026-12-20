@@ -1,5 +1,5 @@
 {
-  "item.videoplayer_immersiveviewing.immersive_glasses": "Immersive Viewing",
+  "item.videoplayer_immersiveviewing.immersive_glasses": "Immersive Viewing Glasses",
   "entity.videoplayer_immersiveviewing.watching": "Immersive Viewing...",
   "item.videoplayer_immersiveviewing.immersive_glasses.tooltip": "Right-click a screen to watch immersively; can be worn on the head as decoration",
   "message.videoplayer_immersiveviewing.not_in_area": "You are not in a viewing area, cannot watch fullscreen",
@@ -75,5 +75,10 @@
   "gui.videoplayer_immersiveviewing.vr.size_value": "Size: %s×",
   "gui.videoplayer_immersiveviewing.vr.follow": "Follow Mode",
   "gui.videoplayer_immersiveviewing.vr.follow.start": "Start Follow",
-  "gui.videoplayer_immersiveviewing.vr.follow.stop": "Stop Follow"
+  "gui.videoplayer_immersiveviewing.vr.follow.stop": "Stop Follow",
+  "gui.videoplayer_immersiveviewing.vr.hide_ui": "Hide Specific UI",
+  "gui.videoplayer_immersiveviewing.vr.hide_arm": "Hide Arm UI",
+  "gui.videoplayer_immersiveviewing.vr.show_arm": "Show Arm UI",
+  "gui.videoplayer_immersiveviewing.vr.hide_screen": "Hide Floating Screen",
+  "gui.videoplayer_immersiveviewing.vr.show_screen": "Show Floating Screen"
 }

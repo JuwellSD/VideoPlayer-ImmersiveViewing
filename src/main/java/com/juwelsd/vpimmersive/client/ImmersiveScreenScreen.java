@@ -110,6 +110,8 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean vrSettingsOpen = false;
     private int vrX, vrY, vrW, vrH;
     private String vrSliderDrag = "";
+    private boolean armUiHidden = false;
+    private boolean vrScreenHidden = false;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -549,6 +551,9 @@ public class ImmersiveScreenScreen extends Screen {
             bx = drawIconButton(g, bx, rowY, mouseX, mouseY, id, iconIndex(id), iconColor(id),
                     iconLockAffected(id), iconTitle(id));
         }
+        if (VrBridge.isVrActive()) {
+            drawVrHideButton(g, width - BTN - 8, rowY, mouseX, mouseY);
+        }
     }
 
     private List<String> activeIconIds() {
@@ -742,6 +747,14 @@ public class ImmersiveScreenScreen extends Screen {
                 boolean stretch = fitStretch();
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), stretch, false));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !stretch, false));
+            }
+            case "vr_hide" -> {
+                list.add(new MenuItem(Component.translatable(armUiHidden
+                        ? "gui.videoplayer_immersiveviewing.vr.show_arm"
+                        : "gui.videoplayer_immersiveviewing.vr.hide_arm"), false, false));
+                list.add(new MenuItem(Component.translatable(vrScreenHidden
+                        ? "gui.videoplayer_immersiveviewing.vr.show_screen"
+                        : "gui.videoplayer_immersiveviewing.vr.hide_screen"), false, false));
             }
             default -> {}
         }
@@ -1244,6 +1257,7 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (observingHold) return true;
+        if (armUiHidden) return handleArmHiddenClick(mx, my, button);
         if (button != 0) return super.mouseClicked(mx, my, button);
 
         // modal windows first
@@ -1315,6 +1329,10 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             bx += SLIDER_BRI_W + 6;
+            if (VrBridge.isVrActive() && inside(mx, my, width - BTN - 8, rowY, BTN, BTN)) {
+                onIconClick("vr_hide");
+                return true;
+            }
             for (String id : activeIconIds()) {
                 if (inside(mx, my, bx, rowY, BTN, BTN)) {
                     onIconClick(id);
@@ -1346,7 +1364,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (observingHold) return true;
+        if (observingHold || armUiHidden) return true;
         if (danmakuPanelOpen && !dmSliderDrag.isEmpty()) {
             computeDanmakuPanel();
             int innerX = dmX + 12, innerW = dmW - 24;
@@ -1379,6 +1397,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
+        if (armUiHidden) return true;
         if (observingHold) {
             if (button == 0) endObserveLook();
             return true;
@@ -1415,7 +1434,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (observingHold) return true;
+        if (observingHold || armUiHidden) return true;
         if (queueOpen) {
             computeQueueWindow();
             if (inside(mx, my, qX, qY, qW, qH)) {
@@ -1483,6 +1502,12 @@ public class ImmersiveScreenScreen extends Screen {
                 vrSliderDrag = "";
                 if (vrSettingsOpen) computeVrPanel();
             }
+            case "vr_hide" -> {
+                openMenu = openMenu != null && openMenu.equals("vr_hide") ? null : "vr_hide";
+                int top = height - BOTTOM_BAR_H;
+                popupX = Math.max(4, Math.min(width - 160, width - BTN - 8));
+                popupY = top - 90;
+            }
             default -> {
                 openMenu = openMenu != null && openMenu.equals(id) ? null : id;
                 int top = height - BOTTOM_BAR_H;
@@ -1494,6 +1519,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** Replays the bottom-bar layout to find the x of an icon id. */
     private int iconX(String id) {
+        if ("vr_hide".equals(id)) return width - BTN - 8;
         int bx = 12 + SLIDER_VOL_W + 6 + SLIDER_BRI_W + 6;
         for (String s : activeIconIds()) {
             if (s.equals(id)) return bx;
@@ -1504,6 +1530,16 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void onMenuClick(String id, int idx) {
         ClientVideoScreen playback = target.getScreen();
+        if ("vr_hide".equals(id)) {
+            if (idx == 0) {
+                setArmUiHidden(!armUiHidden);
+            } else if (idx == 1) {
+                vrScreenHidden = !vrScreenHidden;
+            }
+            openMenu = null;
+            popupBounds = null;
+            return;
+        }
         switch (id) {
             case "switch" -> {
                 List<ClientVideoScreen> screens = ScreenLookup.screensIn(area);
@@ -1866,32 +1902,94 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ VR mode
 
+    boolean isFloatingScreenHidden() {
+        return vrScreenHidden;
+    }
+
+    private void setArmUiHidden(boolean hidden) {
+        armUiHidden = hidden;
+        if (hidden) {
+            danmakuPanelOpen = false;
+            vrSettingsOpen = false;
+            if (queueOpen) closeQueueWindow();
+            dmSliderDrag = "";
+            vrSliderDrag = "";
+            draggingSlider = "";
+            dragProgressMs = -1;
+            popupBounds = null;
+            openMenu = null;
+        }
+    }
+
+    private void drawVrHideButton(GuiGraphics g, int x, int y, int mouseX, int mouseY) {
+        boolean hover = isInside(mouseX, mouseY, x, y, BTN, BTN);
+        boolean selected = "vr_hide".equals(openMenu) || armUiHidden || vrScreenHidden;
+        drawButtonBox(g, x, y, BTN, hover || selected, selected ? SELECTED_BG : NODE_BODY);
+        drawIconEye(g, x, y, hover ? ACCENT : (selected ? ACCENT : TEXT));
+        if (hover) {
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.vr.hide_ui"), ChatFormatting.YELLOW);
+        }
+    }
+
+    private boolean handleArmHiddenClick(double mx, double my, int button) {
+        if (button != 0) return true;
+        int eyeX = width - BTN - 8;
+        int rowY = height - BOTTOM_BAR_H + ROW_Y_OFFSET;
+        if (inside(mx, my, eyeX, rowY, BTN, BTN)) {
+            openMenu = "vr_hide".equals(openMenu) ? null : "vr_hide";
+            if (openMenu != null) {
+                popupX = Math.max(4, Math.min(width - 160, eyeX));
+                popupY = height - BOTTOM_BAR_H - 90;
+            }
+            return true;
+        }
+        if ("vr_hide".equals(openMenu) && popupBounds != null) {
+            int x = popupBounds[0], y = popupBounds[1], w = popupBounds[2], h = popupBounds[3], itemH = popupBounds[4], n = popupBounds[5];
+            if (inside(mx, my, x, y, w, h)) {
+                int idx = (int) ((my - y - 3) / itemH);
+                if (idx >= 0 && idx < n) onMenuClick("vr_hide", idx);
+                return true;
+            }
+            openMenu = null;
+            popupBounds = null;
+        }
+        return true;
+    }
+
     private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         if (observingHold) endObserveLook();
         tooltipLines.clear();
         VrBridge.updateHandPanel();
+        VrBridge.updateGripDrag();
         fade = 1f;
         toolbarVisible = true;
 
-        // dark panel background for the hand-attached UI
-        g.fill(0, 0, width, height, PANEL_BG);
-        g.renderOutline(0, 0, width, height, PANEL_BORDER);
-        int cy = height / 2 - 24;
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
-        if (target.name != null && !target.name.isBlank()) {
-            g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
-        }
+        if (armUiHidden) {
+            if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
+            drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
+            if ("vr_hide".equals(openMenu)) drawPopup(g, mouseX, mouseY);
+            drawTooltip(g, mouseX, mouseY);
+        } else {
+            // dark panel background for the hand-attached UI
+            g.fill(0, 0, width, height, PANEL_BG);
+            g.renderOutline(0, 0, width, height, PANEL_BORDER);
+            int cy = height / 2 - 24;
+            g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
+            if (target.name != null && !target.name.isBlank()) {
+                g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
+            }
 
-        drawTopBar(g, mouseX, mouseY);
-        drawBottomBar(g, mouseX, mouseY);
-        if (openMenu != null) drawPopup(g, mouseX, mouseY);
-        if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
-        if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
-        if (queueOpen) {
-            drawQueueWindow(g, mouseX, mouseY);
-            super.render(g, mouseX, mouseY, partialTick);
+            drawTopBar(g, mouseX, mouseY);
+            drawBottomBar(g, mouseX, mouseY);
+            if (openMenu != null) drawPopup(g, mouseX, mouseY);
+            if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
+            if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
+            if (queueOpen) {
+                drawQueueWindow(g, mouseX, mouseY);
+                super.render(g, mouseX, mouseY, partialTick);
+            }
+            drawTooltip(g, mouseX, mouseY);
         }
-        drawTooltip(g, mouseX, mouseY);
 
         // Flush all hand-UI geometry to Vivecraft's GUI framebuffer before switching targets.
         try {
@@ -1900,9 +1998,11 @@ public class ImmersiveScreenScreen extends Screen {
         } catch (Throwable ignored) {
         }
 
-        int fw = width, fh = height;
-        VrBridge.renderMainTargets(minecraft, fw, fh, target != null && target.stereo3d,
-                (mg, w, h, u1, u2) -> drawVideoInto(mg, w, h, u1, u2));
+        if (!vrScreenHidden) {
+            int fw = width, fh = height;
+            VrBridge.renderMainTargets(minecraft, fw, fh, target != null && target.stereo3d,
+                    (mg, w, h, u1, u2) -> drawVideoInto(mg, w, h, u1, u2));
+        }
     }
 
     // ================================================================ VR floating screen settings
