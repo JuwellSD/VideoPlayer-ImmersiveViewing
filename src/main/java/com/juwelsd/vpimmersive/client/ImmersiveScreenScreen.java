@@ -118,6 +118,7 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean vrScreenHidden = false;
     /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
     private boolean localPaused = false;
+    private IVideoPlayer pausedPlayer;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -224,32 +225,40 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** Pause or resume only this client's decoder and resync progress from the global playback clock on resume. */
     private void setLocalPaused(boolean paused) {
-        try {
-            ClientVideoScreen playback = target != null ? target.getScreen() : null;
-            IVideoPlayer player = playback != null ? playback.player : null;
-            if (player == null) {
+        ClientVideoScreen playback = target != null ? target.getScreen() : null;
+        IVideoPlayer player = pausedPlayer != null ? pausedPlayer : (playback != null ? playback.player : null);
+        if (paused) {
+            if (player == null || !player.canPause()) {
                 localPaused = false;
+                pausedPlayer = null;
                 return;
             }
-            if (paused) {
-                if (!player.canPause()) {
-                    localPaused = false;
-                    return;
-                }
+            try {
                 player.pause(true);
+                pausedPlayer = player;
                 localPaused = true;
-            } else {
-                if (player.canSetProgress() && playback.getStartTime() > 0) {
-                    long synced = Math.max(0L, System.currentTimeMillis() - playback.getStartTime());
-                    long total = player.getTotalProgress();
-                    if (total > 0) synced = Math.min(synced, total);
-                    playback.setProgress(synced);
-                }
-                player.pause(false);
+            } catch (Throwable ignored) {
                 localPaused = false;
+                pausedPlayer = null;
+            }
+            return;
+        }
+        pausedPlayer = null;
+        localPaused = false;
+        if (player == null) return;
+        // Always resume this client's decoder, even when the progress resync below fails.
+        try {
+            if (playback != null && player.canSetProgress() && playback.getStartTime() > 0) {
+                long synced = Math.max(0L, System.currentTimeMillis() - playback.getStartTime());
+                long total = player.getTotalProgress();
+                if (total > 0) synced = Math.min(synced, total);
+                playback.setProgress(synced);
             }
         } catch (Throwable ignored) {
-            localPaused = false;
+        }
+        try {
+            player.pause(false);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1849,8 +1858,8 @@ public class ImmersiveScreenScreen extends Screen {
             if (bili) {
                 int lim = com.github.squi2rel.vp.provider.bilibili.BiliQuality.normalizeScreenLimit(
                         target.metadata.getInt(ScreenMetadata.KEY_BILIBILI_QUALITY, com.github.squi2rel.vp.provider.bilibili.BiliQuality.UNLIMITED));
-                return lim == com.github.squi2rel.vp.provider.bilibili.BiliQuality.UNLIMITED
-                        ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.DEFAULT_QN : lim;
+                // Following the screen means leaving quality choice entirely to the screen limit.
+                return com.github.squi2rel.vp.provider.bilibili.BiliQuality.providerLimit(lim);
             }
             int lim = com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeScreenLimit(
                     target.metadata.getInt(ScreenMetadata.KEY_YOUTUBE_QUALITY, com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO));
@@ -1998,6 +2007,37 @@ public class ImmersiveScreenScreen extends Screen {
         tooltipLines.add(Component.literal(text).withStyle(ChatFormatting.WHITE));
     }
 
+    private static Object guiBatchApi;
+    private static java.lang.reflect.Method guiBatchFlushMethod;
+    private static boolean guiBatchLookupDone;
+
+    /** Flush deferred GUI batching mods (e.g. ImmediatelyFast) so layer order is preserved. */
+    private static void flushGuiBatchingMods() {
+        try {
+            if (!guiBatchLookupDone) {
+                guiBatchLookupDone = true;
+                Class<?> api = Class.forName("net.raphimc.immediatelyfastapi.ImmediatelyFastApi");
+                Object impl = api.getMethod("getApiImpl").invoke(null);
+                if (impl != null) {
+                    for (String name : new String[]{"flush", "flushAll", "flushBuffers"}) {
+                        try {
+                            java.lang.reflect.Method m = impl.getClass().getMethod(name);
+                            m.setAccessible(true);
+                            guiBatchFlushMethod = m;
+                            guiBatchApi = impl;
+                            break;
+                        } catch (NoSuchMethodException ignored) {
+                        }
+                    }
+                }
+            }
+            if (guiBatchFlushMethod != null && guiBatchApi != null) {
+                guiBatchFlushMethod.invoke(guiBatchApi);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void drawTooltip(GuiGraphics g, int mouseX, int mouseY) {
         if (tooltipLines.isEmpty()) return;
         // Flush all normal UI first, then draw the tooltip through an isolated immediate buffer
@@ -2006,6 +2046,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (minecraft != null && minecraft.renderBuffers() != null) {
             minecraft.renderBuffers().bufferSource().endBatch();
         }
+        flushGuiBatchingMods();
         int pad = 4;
         int lineH = font.lineHeight + 2;
         int maxTextW = Math.min(220, Math.max(80, width - 20));
@@ -2038,6 +2079,7 @@ public class ImmersiveScreenScreen extends Screen {
                 ty += lineH;
             }
             tip.flush();
+            flushGuiBatchingMods();
         } finally {
             tipBuffer.close();
         }
