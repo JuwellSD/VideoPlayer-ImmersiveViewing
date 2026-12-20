@@ -66,5 +66,14 @@
   "gui.videoplayer_immersiveviewing.danmaku.density.overlap": "重叠",
   "gui.videoplayer_immersiveviewing.no_subtitle": "当前视频无可用字幕",
   "gui.videoplayer_immersiveviewing.subtitle_loading": "正在加载字幕…",
-  "gui.videoplayer_immersiveviewing.denied": "权限不足"
+  "gui.videoplayer_immersiveviewing.denied": "权限不足",
+  "gui.videoplayer_immersiveviewing.vr.settings": "悬浮屏幕设置",
+  "gui.videoplayer_immersiveviewing.vr.hand_title": "沉浸式观影",
+  "gui.videoplayer_immersiveviewing.vr.distance": "屏幕距离",
+  "gui.videoplayer_immersiveviewing.vr.distance_value": "距离: %s m",
+  "gui.videoplayer_immersiveviewing.vr.size": "屏幕大小",
+  "gui.videoplayer_immersiveviewing.vr.size_value": "大小: %s×",
+  "gui.videoplayer_immersiveviewing.vr.follow": "跟随方式",
+  "gui.videoplayer_immersiveviewing.vr.follow.start": "启动跟随",
+  "gui.videoplayer_immersiveviewing.vr.follow.stop": "停止跟随"
 }

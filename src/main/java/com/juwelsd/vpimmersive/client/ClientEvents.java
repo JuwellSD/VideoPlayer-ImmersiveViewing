@@ -34,6 +34,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+        VrBridge.onRenderLevelStage(event);
         if (event.getStage() != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         ImmersiveScreenScreen active = ClientState.activeScreen();
         if (active == null || !active.wantsObserve()) return;

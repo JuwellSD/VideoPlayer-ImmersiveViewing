@@ -38,3 +38,10 @@ type="optional"
 versionRange="[9.0.0,)"
 ordering="NONE"
 side="BOTH"
+
+[[dependencies.videoplayer_immersiveviewing]]
+modId="vivecraft"
+type="optional"
+versionRange="[1.2.0,)"
+ordering="NONE"
+side="CLIENT"

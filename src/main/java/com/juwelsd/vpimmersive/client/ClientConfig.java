@@ -19,6 +19,11 @@ public final class ClientConfig {
     /** keys: server|dim|area|screen -> "stretch" / "auto" */
     public Map<String, String> fit = new LinkedHashMap<>();
 
+    // ---- VR floating screen preferences
+    public boolean vrFollow = true;
+    public double vrDistance = 2.5;
+    public double vrSize = 1.0;
+
     private ClientConfig() {}
 
     public static ClientConfig get() {

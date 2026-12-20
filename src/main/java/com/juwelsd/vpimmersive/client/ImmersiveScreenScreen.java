@@ -106,6 +106,11 @@ public class ImmersiveScreenScreen extends Screen {
     private EditBox queueInput;
     private int queueScroll = 0;
 
+    // VR floating-screen settings panel
+    private boolean vrSettingsOpen = false;
+    private int vrX, vrY, vrW, vrH;
+    private String vrSliderDrag = "";
+
     // progress dragging
     private double dragProgressMs = -1;
 
@@ -129,6 +134,7 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     protected void init() {
         ClientState.setActiveScreen(this);
+        VrBridge.enter();
         if (minecraft != null && minecraft.player != null) {
             ClientState.setWatching(minecraft.player.getUUID(), true);
         }
@@ -159,6 +165,10 @@ public class ImmersiveScreenScreen extends Screen {
             }
             if (danmakuPanelOpen) {
                 danmakuPanelOpen = false;
+                return true;
+            }
+            if (vrSettingsOpen) {
+                vrSettingsOpen = false;
                 return true;
             }
             if (openMenu != null) {
@@ -205,6 +215,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void finishCleanup() {
         observingHold = false;
+        VrBridge.exit();
         AudioExclusive.restore();
         ClientState.setActiveScreen(null);
         if (minecraft != null && minecraft.player != null) {
@@ -314,6 +325,10 @@ public class ImmersiveScreenScreen extends Screen {
         if (area != null && area != target.area && AudioExclusive.isActive()) {
             AudioExclusive.apply(target);
         }
+        if (VrBridge.isVrActive()) {
+            renderVrMode(g, mouseX, mouseY, partialTick);
+            return;
+        }
 
         // ---- input focus bookkeeping: release the mouse grab once when the viewer takes over
         if (!mouseReleasedOnce && mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed()) {
@@ -333,7 +348,7 @@ public class ImmersiveScreenScreen extends Screen {
             lastMouseMoveNanos = now;
         }
         boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
-        boolean modalOpen = danmakuPanelOpen || queueOpen;
+        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
         boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
@@ -367,6 +382,7 @@ public class ImmersiveScreenScreen extends Screen {
             drawQueueWindow(g, mouseX, mouseY);
             super.render(g, mouseX, mouseY, partialTick); // renders the URL EditBox widget
         }
+        if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
 
         // ---- observe mini window (hover)
         if (danmakuPanelOpen || queueOpen) {
@@ -379,32 +395,35 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawVideo(GuiGraphics g) {
-        g.fill(0, 0, width, height, 0xFF000000);
+        drawVideoInto(g, width, height, 0f, target.stereo3d ? 0.5f : 1f);
+    }
+
+    private void drawVideoInto(GuiGraphics g, int w, int h, float u1, float u2) {
+        g.fill(0, 0, w, h, 0xFF000000);
         int texId = target.displayTextureId();
         if (texId < 0) return;
         int tw = Math.max(1, target.displayTextureWidth());
         int th = Math.max(1, target.displayTextureHeight());
-        float aspect = tw / (float) th;
+        float aspect = tw * Math.max(0.001f, u2 - u1) / (float) th;
 
         int drawX, drawY, drawW, drawH;
         if (fitStretch()) {
-            drawX = 0; drawY = 0; drawW = width; drawH = height;
+            drawX = 0; drawY = 0; drawW = w; drawH = h;
         } else {
-            drawW = width;
-            drawH = Math.round(width / aspect);
-            if (drawH > height) {
-                drawH = height;
-                drawW = Math.round(height * aspect);
+            drawW = w;
+            drawH = Math.round(w / aspect);
+            if (drawH > h) {
+                drawH = h;
+                drawW = Math.round(h * aspect);
             }
-            drawX = (width - drawW) / 2;
-            drawY = (height - drawH) / 2;
+            drawX = (w - drawW) / 2;
+            drawY = (h - drawH) / 2;
         }
 
-        float u2 = target.stereo3d ? 0.5f : 1f;
         float brightness = VideoPlayerClient.config == null ? 1f : Mth.clamp(VideoPlayerClient.config.brightness / 100f, 0f, 1f);
         int br = (int) (brightness * 255f);
         int color = 0xFF000000 | (br << 16) | (br << 8) | br;
-        ScreenRenderer.drawGuiTexturedQuad(g, ScreenRenderer.textureIdentifier(texId), drawX, drawY, drawX + drawW, drawY + drawH, 0f, u2, 0f, 1f, color);
+        ScreenRenderer.drawGuiTexturedQuad(g, ScreenRenderer.textureIdentifier(texId), drawX, drawY, drawX + drawW, drawY + drawH, u1, u2, 0f, 1f, color);
         try {
             ClientDanmakuRenderer.drawPreview(g, target, drawX, drawY, drawW, drawH);
             ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
@@ -467,14 +486,16 @@ public class ImmersiveScreenScreen extends Screen {
             tooltipLines.add(Component.literal(label).withStyle(ChatFormatting.GRAY));
         }
 
-        // right: temporary observe
-        int ox = observeButtonX(), oy = 10;
-        boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
-        drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
-        drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
-        if (obsHover) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe"), ChatFormatting.YELLOW);
-            addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc").getString(), 220);
+        // right: temporary observe (desktop only; not usable as a 2D overlay in VR)
+        if (!VrBridge.isVrActive()) {
+            int ox = observeButtonX(), oy = 10;
+            boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
+            drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
+            drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
+            if (obsHover) {
+                addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe"), ChatFormatting.YELLOW);
+                addWrappedTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc").getString(), 220);
+            }
         }
     }
 
@@ -524,23 +545,40 @@ public class ImmersiveScreenScreen extends Screen {
             if (VideoPlayerClient.config != null) VideoPlayerClient.config.brightness = Mth.clamp(v, 0, 100);
         });
 
-        int[] colors = {
-                TEXT,                                                          // quality (local unaffected; screen limit locked in menu)
-                ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM, // danmaku
-                danmakuPanelOpen ? ACCENT : TEXT,                              // danmaku settings
-                TEXT,                                                          // cc
-                TEXT,                                                          // manage
-                queueOpen ? ACCENT : TEXT,                                     // queue
-                globalLocked ? LOCKED : TEXT,                                  // video type
-                globalLocked ? LOCKED : TEXT,                                  // surface
-                TEXT,                                                          // fit
-                audioExclusive ? ACCENT : TEXT_DIM                             // audio
-        };
-        boolean[] lockAffected = {false, false, false, false, false, false, true, true, false, false};
-        for (int i = 0; i < ICON_IDS.length; i++) {
-            String id = ICON_IDS[i];
-            bx = drawIconButton(g, bx, rowY, mouseX, mouseY, id, i, colors[i], lockAffected[i], iconTitle(id));
+        for (String id : activeIconIds()) {
+            bx = drawIconButton(g, bx, rowY, mouseX, mouseY, id, iconIndex(id), iconColor(id),
+                    iconLockAffected(id), iconTitle(id));
         }
+    }
+
+    private List<String> activeIconIds() {
+        List<String> list = new ArrayList<>(List.of(ICON_IDS));
+        if (VrBridge.isVrActive()) list.add("vr_settings");
+        return list;
+    }
+
+    private int iconIndex(String id) {
+        for (int i = 0; i < ICON_IDS.length; i++) {
+            if (ICON_IDS[i].equals(id)) return i;
+        }
+        return 10;
+    }
+
+    private int iconColor(String id) {
+        return switch (id) {
+            case "quality" -> TEXT;
+            case "danmaku" -> ClientDanmakuController.isGlobalEnabled() ? ACCENT : TEXT_DIM;
+            case "danmaku_settings" -> danmakuPanelOpen ? ACCENT : TEXT;
+            case "queue" -> queueOpen ? ACCENT : TEXT;
+            case "video_type", "surface" -> globalLocked ? LOCKED : TEXT;
+            case "audio" -> audioExclusive ? ACCENT : TEXT_DIM;
+            case "vr_settings" -> vrSettingsOpen ? ACCENT : TEXT;
+            default -> TEXT;
+        };
+    }
+
+    private boolean iconLockAffected(String id) {
+        return id.equals("video_type") || id.equals("surface");
     }
 
     private Component iconTitle(String id) {
@@ -555,6 +593,7 @@ public class ImmersiveScreenScreen extends Screen {
             case "surface" -> Component.translatable("gui.videoplayer_immersiveviewing.surface");
             case "fit" -> Component.translatable("gui.videoplayer_immersiveviewing.fit");
             case "audio" -> Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive");
+            case "vr_settings" -> Component.translatable("gui.videoplayer_immersiveviewing.vr.settings");
             default -> Component.empty();
         };
     }
@@ -1211,6 +1250,9 @@ public class ImmersiveScreenScreen extends Screen {
         if (danmakuPanelOpen) {
             return handleDanmakuPanelClick(mx, my, button);
         }
+        if (vrSettingsOpen) {
+            return handleVrSettingsClick(mx, my, button);
+        }
         if (queueOpen) {
             return handleQueueClick(mx, my, button);
         }
@@ -1233,7 +1275,7 @@ public class ImmersiveScreenScreen extends Screen {
                 globalLocked = !globalLocked;
                 return true;
             }
-            if (isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
+            if (!VrBridge.isVrActive() && isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
                 observingHold = true;
                 startObserveLook();
                 return true;
@@ -1273,7 +1315,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             bx += SLIDER_BRI_W + 6;
-            for (String id : ICON_IDS) {
+            for (String id : activeIconIds()) {
                 if (inside(mx, my, bx, rowY, BTN, BTN)) {
                     onIconClick(id);
                     return true;
@@ -1311,6 +1353,12 @@ public class ImmersiveScreenScreen extends Screen {
             applyPanelSlider(dmSliderDrag, mx, innerX, innerW);
             return true;
         }
+        if (vrSettingsOpen && !vrSliderDrag.isEmpty()) {
+            computeVrPanel();
+            int innerX = vrX + 14, innerW = vrW - 28;
+            applyVrSlider(vrSliderDrag, mx, innerX, innerW);
+            return true;
+        }
         if (!draggingSlider.isEmpty()) {
             int top = height - BOTTOM_BAR_H;
             int rowY = top + ROW_Y_OFFSET;
@@ -1338,6 +1386,11 @@ public class ImmersiveScreenScreen extends Screen {
         if (!dmSliderDrag.isEmpty()) {
             dmSliderDrag = "";
             saveDanmakuConfig();
+            return true;
+        }
+        if (!vrSliderDrag.isEmpty()) {
+            vrSliderDrag = "";
+            ClientConfig.get().save();
             return true;
         }
         if (!draggingSlider.isEmpty()) {
@@ -1424,6 +1477,12 @@ public class ImmersiveScreenScreen extends Screen {
                 else AudioExclusive.restore();
                 openMenu = null;
             }
+            case "vr_settings" -> {
+                openMenu = null;
+                vrSettingsOpen = !vrSettingsOpen;
+                vrSliderDrag = "";
+                if (vrSettingsOpen) computeVrPanel();
+            }
             default -> {
                 openMenu = openMenu != null && openMenu.equals(id) ? null : id;
                 int top = height - BOTTOM_BAR_H;
@@ -1436,7 +1495,7 @@ public class ImmersiveScreenScreen extends Screen {
     /** Replays the bottom-bar layout to find the x of an icon id. */
     private int iconX(String id) {
         int bx = 12 + SLIDER_VOL_W + 6 + SLIDER_BRI_W + 6;
-        for (String s : ICON_IDS) {
+        for (String s : activeIconIds()) {
             if (s.equals(id)) return bx;
             bx += BTN + 4;
         }
@@ -1747,6 +1806,9 @@ public class ImmersiveScreenScreen extends Screen {
                 g.fill(cx - 1, cy - 4, cx + 2, cy + 4, color);
                 g.fill(cx + 3, cy - 1, cx + 5, cy + 1, color);
             }
+            case 10 -> { // VR settings
+                g.drawString(font, "VR", cx - 6, cy - 4, color, false);
+            }
             default -> g.fill(cx - 2, cy - 2, cx + 2, cy + 2, color);
         }
     }
@@ -1791,6 +1853,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     boolean wantsObserve() {
+        if (VrBridge.isVrActive()) return false;
         return observingHold || (fade > 0.02f && isHoverObserveButton());
     }
 
@@ -1799,6 +1862,189 @@ public class ImmersiveScreenScreen extends Screen {
         double mx = minecraft.mouseHandler.xpos() / minecraft.getWindow().getGuiScale();
         double my = minecraft.mouseHandler.ypos() / minecraft.getWindow().getGuiScale();
         return isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN);
+    }
+
+    // ================================================================ VR mode
+
+    private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (observingHold) endObserveLook();
+        tooltipLines.clear();
+        VrBridge.updateHandPanel();
+        fade = 1f;
+        toolbarVisible = true;
+
+        // dark panel background for the hand-attached UI
+        g.fill(0, 0, width, height, PANEL_BG);
+        g.renderOutline(0, 0, width, height, PANEL_BORDER);
+        int cy = height / 2 - 24;
+        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
+        if (target.name != null && !target.name.isBlank()) {
+            g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
+        }
+
+        drawTopBar(g, mouseX, mouseY);
+        drawBottomBar(g, mouseX, mouseY);
+        if (openMenu != null) drawPopup(g, mouseX, mouseY);
+        if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
+        if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
+        if (queueOpen) {
+            drawQueueWindow(g, mouseX, mouseY);
+            super.render(g, mouseX, mouseY, partialTick);
+        }
+        drawTooltip(g, mouseX, mouseY);
+
+        // Flush all hand-UI geometry to Vivecraft's GUI framebuffer before switching targets.
+        try {
+            g.flush();
+            minecraft.renderBuffers().bufferSource().endBatch();
+        } catch (Throwable ignored) {
+        }
+
+        int fw = width, fh = height;
+        VrBridge.renderMainTargets(minecraft, fw, fh, target != null && target.stereo3d,
+                (mg, w, h, u1, u2) -> drawVideoInto(mg, w, h, u1, u2));
+    }
+
+    // ================================================================ VR floating screen settings
+
+    private void computeVrPanel() {
+        vrW = Math.min(380, Math.max(280, width - 60));
+        vrH = 176;
+        vrX = (width - vrW) / 2;
+        vrY = (height - vrH) / 2;
+    }
+
+    private static int vrDistanceToSlider(double d) {
+        return Mth.clamp(Math.round((float) ((d - 1.0) / 5.0) * 100f), 0, 100);
+    }
+
+    private static double vrSliderToDistance(int v) {
+        double d = 1.0 + Mth.clamp(v, 0, 100) * 5.0 / 100.0;
+        return Math.round(d * 10.0) / 10.0;
+    }
+
+    private static int vrSizeToSlider(double s) {
+        return Mth.clamp(Math.round((float) ((s - 0.4) / 1.6) * 100f), 0, 100);
+    }
+
+    private static double vrSliderToSize(int v) {
+        double s = 0.4 + Mth.clamp(v, 0, 100) * 1.6 / 100.0;
+        return Math.round(s * 10.0) / 10.0;
+    }
+
+    private void applyVrSlider(String which, double mx, int innerX, int innerW) {
+        float r = Mth.clamp((float) ((mx - innerX - 2) / (innerW - 4)), 0f, 1f);
+        int v = Math.round(r * 100f);
+        ClientConfig cfg = ClientConfig.get();
+        if ("distance".equals(which)) {
+            cfg.vrDistance = vrSliderToDistance(v);
+        } else {
+            cfg.vrSize = vrSliderToSize(v);
+        }
+    }
+
+    private void drawVrSlider(GuiGraphics g, String which, int x, int y, int w, int mouseX, int mouseY, double value, int sliderValue, Component label) {
+        boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
+        if (vrSliderDrag.equals(which)) {
+            float r = Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f);
+            sliderValue = Math.round(r * 100f);
+            if ("distance".equals(which)) ClientConfig.get().vrDistance = vrSliderToDistance(sliderValue);
+            else ClientConfig.get().vrSize = vrSliderToSize(sliderValue);
+        }
+        drawButtonBox(g, x, y, w, hover, NODE_BODY);
+        int trackX = x + 4, trackY = y + BTN - 6, trackW = w - 8;
+        g.fill(trackX, trackY, trackX + trackW, trackY + 2, TRACK);
+        int fill = Math.round(trackW * Mth.clamp(sliderValue, 0, 100) / 100f);
+        g.fill(trackX, trackY, trackX + fill, trackY + 2, ACCENT);
+        int knob = trackX + Mth.clamp(fill, 0, trackW) - 2;
+        g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
+        g.drawString(font, label, x + 4, y + 2, TEXT, true);
+        if (hover) addTooltip(label.copy(), ChatFormatting.YELLOW);
+    }
+
+    private void drawVrSettingsPanel(GuiGraphics g, int mouseX, int mouseY) {
+        computeVrPanel();
+        ClientConfig cfg = ClientConfig.get();
+        g.fill(vrX, vrY, vrX + vrW, vrY + vrH, 0xF2101520);
+        g.renderOutline(vrX, vrY, vrW, vrH, PANEL_BORDER);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.settings"), vrX + 12, vrY + 10, TEXT, true);
+
+        int pad = 14, innerX = vrX + pad, innerW = vrW - pad * 2;
+        int distLabelY = vrY + 32, distRow = vrY + 44;
+        int sizeLabelY = vrY + 70, sizeRow = vrY + 82;
+        int followLabelY = vrY + 110, followRow = vrY + 122;
+
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.distance"), innerX, distLabelY, TEXT_DIM, true);
+        drawVrSlider(g, "distance", innerX, distRow, innerW, mouseX, mouseY, cfg.vrDistance,
+                vrDistanceToSlider(cfg.vrDistance),
+                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.distance_value").getString()
+                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrDistance))));
+
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.size"), innerX, sizeLabelY, TEXT_DIM, true);
+        drawVrSlider(g, "size", innerX, sizeRow, innerW, mouseX, mouseY, cfg.vrSize,
+                vrSizeToSlider(cfg.vrSize),
+                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.size_value").getString()
+                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))));
+
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
+        int gap = 6;
+        int bw = (innerW - gap) / 2;
+        boolean followHover = inside(mouseX, mouseY, innerX, followRow, bw, BTN);
+        drawButtonBox(g, innerX, followRow, bw, followHover, cfg.vrFollow ? 0xFF3A3320 : NODE_BODY);
+        if (cfg.vrFollow) g.renderOutline(innerX, followRow, bw, BTN, ACCENT);
+        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.start"), innerX + bw / 2, followRow + 5, cfg.vrFollow ? ACCENT : TEXT);
+
+        int bx2 = innerX + bw + gap;
+        int bw2 = innerW - bw - gap;
+        boolean stopHover = inside(mouseX, mouseY, bx2, followRow, bw2, BTN);
+        drawButtonBox(g, bx2, followRow, bw2, stopHover, !cfg.vrFollow ? 0xFF3A3320 : NODE_BODY);
+        if (!cfg.vrFollow) g.renderOutline(bx2, followRow, bw2, BTN, ACCENT);
+        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.stop"), bx2 + bw2 / 2, followRow + 5, !cfg.vrFollow ? ACCENT : TEXT);
+
+        int cx = vrX + vrW - 22, cy = vrY + 8;
+        boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
+        g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private boolean handleVrSettingsClick(double mx, double my, int button) {
+        computeVrPanel();
+        int cx = vrX + vrW - 22, cy = vrY + 8;
+        if (inside(mx, my, cx, cy, 14, 14)) {
+            vrSettingsOpen = false;
+            return true;
+        }
+        if (!inside(mx, my, vrX, vrY, vrW, vrH)) {
+            vrSettingsOpen = false;
+            return true;
+        }
+        int pad = 14, innerX = vrX + pad, innerW = vrW - pad * 2;
+        int distRow = vrY + 44, sizeRow = vrY + 82, followRow = vrY + 122;
+        if (inside(mx, my, innerX, distRow, innerW, BTN)) {
+            vrSliderDrag = "distance";
+            applyVrSlider("distance", mx, innerX, innerW);
+            return true;
+        }
+        if (inside(mx, my, innerX, sizeRow, innerW, BTN)) {
+            vrSliderDrag = "size";
+            applyVrSlider("size", mx, innerX, innerW);
+            return true;
+        }
+        int gap = 6;
+        int bw = (innerW - gap) / 2;
+        ClientConfig cfg = ClientConfig.get();
+        if (inside(mx, my, innerX, followRow, bw, BTN)) {
+            cfg.vrFollow = true;
+            cfg.save();
+            VrBridge.onFollowChanged(true);
+            return true;
+        }
+        if (inside(mx, my, innerX + bw + gap, followRow, innerW - bw - gap, BTN)) {
+            cfg.vrFollow = false;
+            cfg.save();
+            VrBridge.onFollowChanged(false);
+            return true;
+        }
+        return true;
     }
 
     @Override
