@@ -435,7 +435,7 @@ public class ImmersiveScreenScreen extends Screen {
                     for (ClientVideoScreen s : ScreenLookup.screensIn(area)) {
                         boolean playing = s.player != null && s.getScreen() != null && s.getScreen().player != null;
                         String label = s.name + (playing ? " ●" : " ○");
-                        list.add(new MenuItem(label, s == target, false));
+                        list.add(new MenuItem(Component.literal(label), s == target, false));
                     }
                 }
             }
@@ -495,11 +495,6 @@ public class ImmersiveScreenScreen extends Screen {
     private Component hoverTooltip = null;
     private int[] hoverTooltipPos = null;
     private String dragSliderId = "";
-
-    @Override
-    public boolean mouseMoved(double mx, double my) {
-        return super.mouseMoved(mx, my);
-    }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
@@ -877,9 +872,7 @@ public class ImmersiveScreenScreen extends Screen {
         Component tip = hoverTooltip;
         hoverTooltip = null;
         if (tip == null) return;
-        List<Component> lines = new ArrayList<>();
-        lines.add(tip);
-        g.renderTooltip(font, lines, mouseX + 10, mouseY - 8);
+        g.renderTooltip(font, tip, mouseX + 10, mouseY - 8);
     }
 
     private static Component tooltipSimple(Component title, Component body, int mx, int my) {
@@ -887,8 +880,12 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawButtonBox(GuiGraphics g, int x, int y, boolean hover, int fill) {
-        g.fill(x, y, x + BTN, y + BTN, hover ? 0xFF2B3A55 : fill);
-        g.renderOutline(x, y, BTN, BTN, hover ? ACCENT : PANEL_BORDER);
+        drawButtonBox(g, x, y, BTN, hover, fill);
+    }
+
+    private void drawButtonBox(GuiGraphics g, int x, int y, int w, boolean hover, int fill) {
+        g.fill(x, y, x + w, y + BTN, hover ? 0xFF2B3A55 : fill);
+        g.renderOutline(x, y, w, BTN, hover ? ACCENT : PANEL_BORDER);
     }
 
     private void drawIconLock(GuiGraphics g, int x, int y, int color) {

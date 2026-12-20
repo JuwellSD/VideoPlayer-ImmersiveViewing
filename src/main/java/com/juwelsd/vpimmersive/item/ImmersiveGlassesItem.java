@@ -24,7 +24,7 @@ public class ImmersiveGlassesItem extends Item implements Equipable {
 
     @Override
     public Holder<net.minecraft.sounds.SoundEvent> getEquipSound() {
-        return SoundEvents.ARMOR_EQUIP_LEATHER.value();
+        return SoundEvents.ARMOR_EQUIP_LEATHER;
     }
 
     @Override
