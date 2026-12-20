@@ -188,10 +188,17 @@ public final class ClientEvents {
         mc.setScreen(new ImmersiveScreenScreen(screen, a));
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     @SubscribeEvent
     public static void onNameTag(RenderNameTagEvent event) {
         if (!(event.getEntity() instanceof net.minecraft.world.entity.player.Player p) || !ClientState.isWatching(p.getUUID())) return;
         try {
+            var canRender = event.canRender();
+            if (canRender.isFalse()) return;
+            if (canRender.isDefault()) {
+                net.minecraft.client.renderer.entity.EntityRenderer raw = event.getEntityRenderer();
+                if (!raw.shouldShowName(p)) return;
+            }
             Minecraft mc = Minecraft.getInstance();
             var dispatcher = mc.getEntityRenderDispatcher();
             if (dispatcher.distanceToSqr(p) > 4096.0) return;
