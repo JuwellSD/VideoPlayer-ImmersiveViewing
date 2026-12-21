@@ -2,6 +2,7 @@ package com.juwelsd.vpimmersive.client;
 
 import com.juwelsd.vpimmersive.item.ModItems;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -14,8 +15,9 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Renders the Immersive Viewing glasses on a player's head through the normal item renderer,
- * so the Blockbench model's display.head transform (translation/rotation/scale) applies.
+ * Renders the Immersive Viewing glasses on a player's head when worn in a Curios slot or while
+ * watching. Glasses in the vanilla helmet slot are already drawn by vanilla CustomHeadLayer,
+ * so they are skipped here to avoid a duplicate pair.
  */
 public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     public HeadGlassesLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
@@ -30,29 +32,28 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         Minecraft mc = Minecraft.getInstance();
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
-        if (glasses.is(ModItems.IMMERSIVE_GLASSES.get())) {
-            // Render the 3D model with the block-item transform path (no head 0.5x scaling).
-            mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.FIXED, packedLight,
-                    OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
-        } else {
-            // Other head items (e.g. vanilla armor) keep normal HEAD transforms.
-            mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.HEAD, packedLight,
-                    OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
-        }
+        // Match vanilla CustomHeadLayer's head-item placement so the model's display.head transform
+        // (authored in Blockbench against the vanilla head render space) lands at the right size/spot.
+        pose.translate(0.0f, -0.25f, 0.0f);
+        pose.mulPose(Axis.YP.rotationDegrees(180.0f));
+        pose.scale(0.625f, -0.625f, -0.625f);
+        mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.HEAD, packedLight,
+                OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
         pose.popPose();
     }
 
+    /** Glasses to render ourselves: Curios slot or watching. Vanilla HEAD slot is left to CustomHeadLayer. */
     public static ItemStack glassesOn(AbstractClientPlayer player) {
         try {
             ItemStack curio = firstCurioGlasses(player);
             if (!curio.isEmpty()) return curio;
         } catch (Throwable ignored) {
         }
-        ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
-        if (helmet.is(ModItems.IMMERSIVE_GLASSES.get())) return helmet;
-        // Do not render vanilla armor/custom head items twice (vanilla CustomHeadLayer handles them).
-        // While watching, always show glasses on the head even if they were only held in hand.
-        if (ClientState.isWatching(player.getUUID())) return new ItemStack(ModItems.IMMERSIVE_GLASSES.get());
+        if (ClientState.isWatching(player.getUUID())) {
+            ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
+            if (helmet.is(ModItems.IMMERSIVE_GLASSES.get())) return ItemStack.EMPTY; // vanilla layer draws it
+            return new ItemStack(ModItems.IMMERSIVE_GLASSES.get());
+        }
         return ItemStack.EMPTY;
     }
 
