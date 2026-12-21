@@ -7,7 +7,7 @@
   "screen.videoplayer_immersiveviewing.select": "視聴する画面を選択",
   "screen.videoplayer_immersiveviewing.no_screen": "この観賞エリアに視聴可能な画面がありません",
   "gui.videoplayer_immersiveviewing.global_lock": "グローバルロック",
-  "gui.videoplayer_immersiveviewing.global_lock.desc": "誤操作を防ぐため初期状態で有効になっています。ロック中は進捗バーやスキップなど、他のプレイヤーの視聴に影響する操作を変更できません。変更するにはこのボタンをクリックしてロックを解除してください。",
+  "gui.videoplayer_immersiveviewing.global_lock.desc": "誤操作を防ぐため初期状態で有効になっています。ロック中は進捗バーや強制スキップなど、他のプレイヤーの視聴に影響する操作を変更できません。変更するにはこのボタンをクリックしてロックを解除してください。",
   "gui.videoplayer_immersiveviewing.locked_suffix": "（ロック中：変更するには左上のグローバルロックを解除してください）",
   "gui.videoplayer_immersiveviewing.progress_locked_hint": "進捗を調整するには左上のグローバルロックを解除してください",
   "gui.videoplayer_immersiveviewing.observe": "一時観察",

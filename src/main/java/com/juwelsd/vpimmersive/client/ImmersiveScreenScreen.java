@@ -1893,7 +1893,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "manage" -> {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sync"), false, target == null || !canScreen(VideoPermissionAction.SYNC)));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.vote_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
+                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.vote_skip"), false, target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
             }
             case "video_type" -> {
@@ -2764,7 +2764,7 @@ public class ImmersiveScreenScreen extends Screen {
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
                 } else if (idx == 1) {
-                    if (!globalLocked && target != null && canScreen(VideoPermissionAction.VOTE_SKIP)) ClientPacketHandler.skip(target, false);
+                    if (target != null && canScreen(VideoPermissionAction.VOTE_SKIP)) ClientPacketHandler.skip(target, false);
                 } else if (idx == 2) {
                     if (!globalLocked && target != null && canScreen(VideoPermissionAction.FORCE_SKIP)) ClientPacketHandler.skip(target, true);
                 }

@@ -7,7 +7,7 @@
   "screen.videoplayer_immersiveviewing.select": "擇欲觀之幕",
   "screen.videoplayer_immersiveviewing.no_screen": "觀影之區無幕可觀",
   "gui.videoplayer_immersiveviewing.global_lock": "全域鎖",
-  "gui.videoplayer_immersiveviewing.global_lock.desc": "恐誤觸也，此能預設為啟；鎖時不可調進度、跳片等礙他人觀者，須點此鈕解之方可調",
+  "gui.videoplayer_immersiveviewing.global_lock.desc": "恐誤觸也，此能預設為啟；鎖時不可調進度、強制跳片等礙他人觀者，須點此鈕解之方可調",
   "gui.videoplayer_immersiveviewing.locked_suffix": "（已鎖，請解左上之全域鎖以改此項）",
   "gui.videoplayer_immersiveviewing.progress_locked_hint": "解左上之全域鎖以調進度",
   "gui.videoplayer_immersiveviewing.observe": "暫觀",

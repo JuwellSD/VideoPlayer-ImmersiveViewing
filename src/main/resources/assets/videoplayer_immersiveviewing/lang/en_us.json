@@ -7,7 +7,7 @@
   "screen.videoplayer_immersiveviewing.select": "Select a screen to watch",
   "screen.videoplayer_immersiveviewing.no_screen": "No watchable screen in this area",
   "gui.videoplayer_immersiveviewing.global_lock": "Global Lock",
-  "gui.videoplayer_immersiveviewing.global_lock.desc": "Enabled by default to prevent accidental changes. While locked, the progress bar, voting/force skip and other actions affecting other players cannot be adjusted. Click this button to unlock manually.",
+  "gui.videoplayer_immersiveviewing.global_lock.desc": "Enabled by default to prevent accidental changes. While locked, the progress bar, force skip and other actions affecting other players cannot be adjusted. Click this button to unlock manually.",
   "gui.videoplayer_immersiveviewing.locked_suffix": " (Locked - unlock the global lock at top-left to change)",
   "gui.videoplayer_immersiveviewing.progress_locked_hint": "Unlock the global lock at top-left to adjust progress",
   "gui.videoplayer_immersiveviewing.observe": "Temporary Observe",

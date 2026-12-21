@@ -7,7 +7,7 @@
   "screen.videoplayer_immersiveviewing.select": "选择要观看的屏幕",
   "screen.videoplayer_immersiveviewing.no_screen": "当前观影区没有可观看的屏幕",
   "gui.videoplayer_immersiveviewing.global_lock": "全局锁",
-  "gui.videoplayer_immersiveviewing.global_lock.desc": "为以防误触本功能默认打开，上锁的情况下无法调整进度条和视频跳过等会影响其他玩家观看的功能，需点击该按钮手动解开即可调整",
+  "gui.videoplayer_immersiveviewing.global_lock.desc": "为以防误触本功能默认打开，上锁的情况下无法调整进度条和强制跳过等会影响其他玩家观看的功能，需点击该按钮手动解开即可调整",
   "gui.videoplayer_immersiveviewing.locked_suffix": "（已锁定，请解除左上角的全局锁以修改此项）",
   "gui.videoplayer_immersiveviewing.progress_locked_hint": "解除左上角的全局锁以调整进度",
   "gui.videoplayer_immersiveviewing.observe": "临时观测",

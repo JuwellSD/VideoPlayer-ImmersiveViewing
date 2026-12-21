@@ -7,7 +7,7 @@
   "screen.videoplayer_immersiveviewing.select": "시청할 화면 선택",
   "screen.videoplayer_immersiveviewing.no_screen": "현재 관람 구역에 시청할 화면이 없습니다",
   "gui.videoplayer_immersiveviewing.global_lock": "전체 잠금",
-  "gui.videoplayer_immersiveviewing.global_lock.desc": "오작동 방지를 위해 기본으로 켜져 있습니다. 잠금 상태에서는 진행 바 조정, 영상 건너뛰기 등 다른 플레이어의 시청에 영향을 줄 수 있는 기능을 조정할 수 없습니다. 버튼을 눌러 수동으로 잠금을 해제해야 조정할 수 있습니다.",
+  "gui.videoplayer_immersiveviewing.global_lock.desc": "오작동 방지를 위해 기본으로 켜져 있습니다. 잠금 상태에서는 진행 바 조정, 강제 건너뛰기 등 다른 플레이어의 시청에 영향을 줄 수 있는 기능을 조정할 수 없습니다. 버튼을 눌러 수동으로 잠금을 해제해야 조정할 수 있습니다.",
   "gui.videoplayer_immersiveviewing.locked_suffix": "(잠김, 수정하려면 왼쪽 위 전체 잠금을 해제하세요)",
   "gui.videoplayer_immersiveviewing.progress_locked_hint": "진행을 조정하려면 왼쪽 위 전체 잠금을 해제하세요",
   "gui.videoplayer_immersiveviewing.observe": "임시 관찰",
