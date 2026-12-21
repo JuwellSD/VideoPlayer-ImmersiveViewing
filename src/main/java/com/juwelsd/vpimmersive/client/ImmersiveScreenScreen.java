@@ -1578,6 +1578,11 @@ public class ImmersiveScreenScreen extends Screen {
         return Math.max(lockButtonX() + BTN + 6, sx - 6 - BTN);
     }
 
+    /** Underlying toolbar tooltips must not show while a popup or modal panel is open. */
+    private boolean barTooltipsAllowed() {
+        return openMenu == null && !anyModalOpen();
+    }
+
     private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
         g.fill(0, 0, width, TOP_BAR_H, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
         g.fill(0, TOP_BAR_H - 1, width, TOP_BAR_H, withAlpha(PANEL_BORDER, (int) (255 * fade)));
@@ -1587,7 +1592,7 @@ public class ImmersiveScreenScreen extends Screen {
         boolean lockHover = isInside(mouseX, mouseY, lx, ly, BTN, BTN);
         drawButtonBox(g, lx, ly, BTN, lockHover, globalLocked ? 0xFF2A2F3A : 0xFF1E3A2C);
         drawIconLock(g, lx, ly, globalLocked ? ACCENT : 0xFF7CFF8A);
-        if (lockHover) {
+        if (lockHover && barTooltipsAllowed()) {
             addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), "Q", true), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), ChatFormatting.WHITE);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc.warn"), ChatFormatting.RED);
@@ -1599,7 +1604,7 @@ public class ImmersiveScreenScreen extends Screen {
         boolean chatSelected = chatPanelOpen;
         drawButtonBox(g, chx, ly, BTN, chatHover || chatSelected, chatSelected ? SELECTED_BG : NODE_BODY);
         drawIconChat(g, chx, ly, (chatHover || chatSelected) ? ACCENT : TEXT);
-        if (chatHover) {
+        if (chatHover && barTooltipsAllowed()) {
             addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T", false), ChatFormatting.YELLOW);
         }
 
@@ -1611,7 +1616,7 @@ public class ImmersiveScreenScreen extends Screen {
         drawButtonBox(g, sx, sy, sw, swHover, openMenu != null && openMenu.equals("switch") ? SELECTED_BG : NODE_BODY);
         g.drawString(font, label, sx + 10, sy + 5, TEXT, true);
         g.drawString(font, "v", sx + sw - 14, sy + 5, TEXT_DIM, true);
-        if (swHover) {
+        if (swHover && barTooltipsAllowed()) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.screen_select"), ChatFormatting.YELLOW);
             addTooltipLine(Component.literal(label), ChatFormatting.WHITE);
         }
@@ -1624,7 +1629,7 @@ public class ImmersiveScreenScreen extends Screen {
         int pauseColor = localPaused ? ACCENT : (pauseHover ? ACCENT : TEXT);
         if (localPaused) drawIconPlay(g, px, sy, pauseColor);
         else drawIconPause(g, px, sy, pauseColor);
-        if (pauseHover) {
+        if (pauseHover && barTooltipsAllowed()) {
             addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.pause"), "Space", false), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn1"), ChatFormatting.RED);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.desc"), ChatFormatting.WHITE);
@@ -1637,7 +1642,7 @@ public class ImmersiveScreenScreen extends Screen {
             boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
             drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
             drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
-            if (obsHover) {
+            if (obsHover && barTooltipsAllowed()) {
                 boolean eConflict = observeKeyConflict();
                 Component obsTitle = Component.translatable("gui.videoplayer_immersiveviewing.observe");
                 if (!eConflict) obsTitle = withShortcut(obsTitle, "E", true);
@@ -1701,7 +1706,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
-        if (!VrBridge.isVrActive() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
+        if (barTooltipsAllowed() && !VrBridge.isVrActive() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.progress.tooltip"), ChatFormatting.YELLOW);
         }
 
@@ -1803,7 +1808,7 @@ public class ImmersiveScreenScreen extends Screen {
         int knob = trackX + Mth.clamp(fill, 0, trackW) - 2;
         g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
         g.drawString(font, shortLabel(label) + " " + value, x + 4, y + 2, TEXT_DIM, true);
-        if (hover) {
+        if (hover && barTooltipsAllowed()) {
             Component tip = label.copy();
             if (!VrBridge.isVrActive()) {
                 String lbl = label.getString();
@@ -1824,7 +1829,7 @@ public class ImmersiveScreenScreen extends Screen {
         boolean selected = (openMenu != null && openMenu.equals(id)) || (id.equals("danmaku_settings") && danmakuPanelOpen) || (id.equals("queue") && queueOpen);
         drawButtonBox(g, x, y, BTN, hover || selected, selected ? SELECTED_BG : NODE_BODY);
         drawIcon(g, x, y, icon, color);
-        if (hover) {
+        if (hover && barTooltipsAllowed()) {
             Component tip = title.copy();
             String key = switch (id) {
                 case "quality" -> "F";
@@ -3394,7 +3399,7 @@ public class ImmersiveScreenScreen extends Screen {
         boolean selected = "vr_hide".equals(openMenu) || armUiHidden || vrScreenHidden;
         drawButtonBox(g, x, y, BTN, hover || selected, selected ? SELECTED_BG : NODE_BODY);
         drawIconEye(g, x, y, hover ? ACCENT : (selected ? ACCENT : TEXT));
-        if (hover) {
+        if (hover && barTooltipsAllowed()) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.vr.hide_ui"), ChatFormatting.YELLOW);
         }
     }
