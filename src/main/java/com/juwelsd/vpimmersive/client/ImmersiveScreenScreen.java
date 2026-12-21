@@ -465,6 +465,8 @@ public class ImmersiveScreenScreen extends Screen {
     private static void setToast(String text) {
         toastText = text;
         toastUntilNanos = System.nanoTime() + 2_000_000_000L;
+        // A new message takes over the single central slot immediately.
+        pauseNoticeText = null;
     }
 
     private boolean isKeyRepeat(int keyCode) {
@@ -627,15 +629,8 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 81) {
-            // Q released: unlock if held long enough, else cancel the ring.
-            if (lockHoldActive) {
-                long held = System.nanoTime() - lockHoldStartNanos;
-                lockHoldActive = false;
-                if (globalLocked && held >= 2_000_000_000L) {
-                    globalLocked = false;
-                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
-                }
-            }
+            // Releasing early cancels the ring; full 2-second hold already unlocks in render().
+            lockHoldActive = false;
             return true;
         }
         if (keyCode == 69 && observeKeyHeld) {
@@ -887,9 +882,8 @@ public class ImmersiveScreenScreen extends Screen {
             resumePlayer.pause(false);
         } catch (Throwable ignored) {
         }
-        pauseNoticeText = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.resumed",
-                String.valueOf(synced / 60000L), String.valueOf((synced / 1000L) % 60L)).getString();
-        pauseNoticeUntilNanos = System.nanoTime() + 4_000_000_000L;
+        setToast(Component.translatable("gui.videoplayer_immersiveviewing.pause.status.resumed",
+                String.valueOf(synced / 60000L), String.valueOf((synced / 1000L) % 60L)).getString());
     }
 
     /** Current global playback position of the screen (keeps ticking while this client is locally paused). */
@@ -914,8 +908,14 @@ public class ImmersiveScreenScreen extends Screen {
         return Math.max(0L, p);
     }
 
-    /** Constant status line inside the top bar area: persistent when paused via keyboard shortcut, otherwise fades with the UI. */
+    /** Single status slot inside the top bar area: transient toast wins, then pause status. */
     private void drawPauseStatus(GuiGraphics g) {
+        long now = System.nanoTime();
+        if (toastText != null && now < toastUntilNanos) {
+            drawCenterNotice(g, toastText, ACCENT);
+            return;
+        }
+        if (toastText != null) toastText = null;
         boolean paused = localPaused || isLocalPausedScreen(target);
         if (paused) {
             // Keyboard-shortcut pause keeps the status permanently visible; mouse pause fades with the toolbar.
@@ -926,41 +926,28 @@ public class ImmersiveScreenScreen extends Screen {
                 long p = globalScreenProgress(playback);
                 String text = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.current",
                         String.valueOf(p / 60000L), String.valueOf((p / 1000L) % 60L)).getString();
-                int tw = font.width(text);
-                int cx = width / 2;
-                int y = 40;
-                int pad = 5;
-                int bgA = Math.max(0, Math.min(255, (int) (0xB0 * alpha / 255f)));
-                g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, (bgA << 24) | 0x101520);
-                g.drawCenteredString(font, text, cx, y, withAlpha(ACCENT, alpha));
+                drawCenterNotice(g, text, withAlpha(ACCENT, alpha), alpha);
             }
-        } else if (pauseNoticeText != null && System.nanoTime() < pauseNoticeUntilNanos) {
-            String text = pauseNoticeText;
-            int tw = font.width(text);
-            int cx = width / 2;
-            int y = 40;
-            int pad = 5;
-            g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, 0xB0101520);
-            g.drawCenteredString(font, text, cx, y, 0xFF7CFF8A);
-        } else if (pauseNoticeText != null) {
-            pauseNoticeText = null;
         }
     }
 
-    /** 2-second shortcut feedback toast, shown in the same top-bar slot and never hidden with the toolbar. */
-    private void drawToast(GuiGraphics g) {
-        if (toastText == null) return;
-        if (System.nanoTime() >= toastUntilNanos) {
-            toastText = null;
-            return;
-        }
-        String text = toastText;
+    private void drawCenterNotice(GuiGraphics g, String text, int color) {
+        drawCenterNotice(g, text, color, 255);
+    }
+
+    private void drawCenterNotice(GuiGraphics g, String text, int color, int alpha) {
         int tw = font.width(text);
         int cx = width / 2;
         int y = 40;
         int pad = 5;
-        g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, 0xB0101520);
-        g.drawCenteredString(font, text, cx, y, ACCENT);
+        int bgA = Math.max(0, Math.min(255, (int) (0xB0 * alpha / 255f)));
+        g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, (bgA << 24) | 0x101520);
+        g.drawCenteredString(font, text, cx, y, color);
+    }
+
+    /** 2-second shortcut feedback toast, shown in the same top-bar slot and never hidden with the toolbar. */
+    private void drawToast(GuiGraphics g) {
+        // Drawn as part of drawPauseStatus (single shared slot) so old messages never overlap new ones.
     }
 
     /** Q hold-to-unlock: force-show the lock button and draw a clockwise progress ring around it. */
@@ -1253,7 +1240,13 @@ public class ImmersiveScreenScreen extends Screen {
         boolean entryShow = now < toolbarEntryUntil;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
         boolean seekHold = pendingSeekTargetMs >= 0;
-        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow || seekHold || lockHoldActive || observeKeyHeld);
+        // Lock hold uses its own standalone overlay (lock button + ring), not the whole toolbar.
+        if (lockHoldActive && globalLocked && now - lockHoldStartNanos >= 2_000_000_000L) {
+            lockHoldActive = false;
+            globalLocked = false;
+            setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
+        }
+        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow || seekHold || observeKeyHeld);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
