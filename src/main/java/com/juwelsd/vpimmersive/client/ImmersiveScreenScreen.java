@@ -435,6 +435,9 @@ public class ImmersiveScreenScreen extends Screen {
     private final List<ChatEntry> chatEntries = new ArrayList<>();
     private boolean chatPanelOpen = false;
     private int chatW, chatH, chatX, chatY;
+    private boolean qualityPanelOpen = false;
+    private int qualityW, qualityH, qualityX, qualityY;
+    private final List<PopupRow> qualityRows = new ArrayList<>();
     private static TextureTarget chatTarget;
 
     private record ChatEntry(Component text, boolean system, long addedNanos) {}
@@ -547,7 +550,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** True while some modal window owns the input. */
     private boolean anyModalOpen() {
-        return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen;
+        return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen || qualityPanelOpen;
     }
 
     private boolean popupKeyboardActive() {
@@ -584,6 +587,7 @@ public class ImmersiveScreenScreen extends Screen {
             if (danmakuPanelOpen) { danmakuPanelOpen = false; return true; }
             if (vrSettingsOpen) { vrSettingsOpen = false; return true; }
             if (chatPanelOpen) { chatPanelOpen = false; return true; }
+            if (qualityPanelOpen) { qualityPanelOpen = false; return true; }
             if (openMenu != null) { closePopup(); return true; }
             if (observeKeyHeld) { stopObserveKey(); return true; }
             cancelPendingSeek();
@@ -616,6 +620,10 @@ public class ImmersiveScreenScreen extends Screen {
         // Closing the chat settings modal with T works even though it is a modal.
         if (keyCode == 84 && chatPanelOpen) {
             if (!isKeyRepeat(keyCode)) chatPanelOpen = false;
+            return true;
+        }
+        if (keyCode == 70 && qualityPanelOpen) {
+            if (!isKeyRepeat(keyCode)) qualityPanelOpen = false;
             return true;
         }
         // 5. Modals open: only allow ESC (handled above) and block other shortcuts
@@ -705,8 +713,8 @@ public class ImmersiveScreenScreen extends Screen {
                 }
                 return true;
             }
-            case 70 -> { // F: quality popup
-                if (!isKeyRepeat(keyCode)) toggleShortcutPopup("quality");
+            case 70 -> { // F: quality settings
+                if (!isKeyRepeat(keyCode)) toggleQualityPanel();
                 return true;
             }
             case 83 -> { // S: play manage popup
@@ -1387,7 +1395,7 @@ public class ImmersiveScreenScreen extends Screen {
             toolbarEntryUntil = 0L;
         }
         boolean entryShow = now < toolbarEntryUntil;
-        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen;
+        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen || qualityPanelOpen;
         // Large secondary panels cover the bottom UI; hide it immediately (no fade-out ghosting).
         if (modalOpen) {
             toolbarVisible = false;
@@ -1448,6 +1456,7 @@ public class ImmersiveScreenScreen extends Screen {
         }
         if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
         if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
+        if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
 
         // ---- observe mini window (hover)
         if (danmakuPanelOpen || queueOpen) {
@@ -2568,6 +2577,9 @@ public class ImmersiveScreenScreen extends Screen {
         if (chatPanelOpen) {
             return handleChatPanelClick(mx, my, button);
         }
+        if (qualityPanelOpen) {
+            return handleQualityPanelClick(mx, my, button);
+        }
         if (queueOpen) {
             return handleQueueClick(mx, my, button);
         }
@@ -2776,6 +2788,10 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void onIconClick(String id) {
         switch (id) {
+            case "quality" -> {
+                openMenu = null;
+                toggleQualityPanel();
+            }
             case "danmaku" -> {
                 ClientDanmakuController.toggleGlobal();
                 openMenu = null;
@@ -3453,6 +3469,8 @@ public class ImmersiveScreenScreen extends Screen {
             if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
             if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
             if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
+            if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
+        if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
             if (queueOpen) {
                 drawQueueWindow(g, mouseX, mouseY);
                 super.render(g, mouseX, mouseY, partialTick);
@@ -3731,6 +3749,98 @@ public class ImmersiveScreenScreen extends Screen {
             if (inside(mx, my, innerX, chatLengthRowY() + i * 20, innerW, BTN)) {
                 cfg.chatDisplayLength = i;
                 cfg.save();
+                return true;
+            }
+        }
+        return true;
+    }
+
+    // ================================================================ quality settings modal
+
+    private void computeQualityPanel() {
+        List<MenuItem> items = menuItems("quality");
+        int inner = 0;
+        for (MenuItem it : items) {
+            inner += switch (it.kind()) {
+                case MenuItem.TITLE -> 22;
+                case MenuItem.SECTION -> 18;
+                case MenuItem.SPACER -> 6;
+                default -> 18;
+            };
+        }
+        qualityW = Math.min(430, Math.max(320, width - 60));
+        qualityH = Math.min(Math.max(80, height - 40), 44 + inner);
+        qualityX = (width - qualityW) / 2;
+        qualityY = (height - qualityH) / 2;
+    }
+
+    private void toggleQualityPanel() {
+        stopObserveKey();
+        if (qualityPanelOpen) {
+            qualityPanelOpen = false;
+            return;
+        }
+        openMenu = null;
+        popupBounds = null;
+        popupRows.clear();
+        danmakuPanelOpen = false;
+        vrSettingsOpen = false;
+        chatPanelOpen = false;
+        if (queueOpen) closeQueueWindow();
+        qualityPanelOpen = true;
+        qualityRows.clear();
+        computeQualityPanel();
+    }
+
+    private void drawQualityPanel(GuiGraphics g, int mouseX, int mouseY) {
+        computeQualityPanel();
+        g.fill(qualityX, qualityY, qualityX + qualityW, qualityY + qualityH, 0xF2101520);
+        g.renderOutline(qualityX, qualityY, qualityW, qualityH, PANEL_BORDER);
+        List<MenuItem> items = menuItems("quality");
+        qualityRows.clear();
+        int innerX = qualityX + 12, innerW = qualityW - 24;
+        int cy = qualityY + 10;
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem item = items.get(i);
+            switch (item.kind()) {
+                case MenuItem.TITLE -> {
+                    g.drawString(font, item.label(), innerX + 2, cy + 5, MENU_TITLE, true);
+                    cy += 22;
+                }
+                case MenuItem.SECTION -> {
+                    g.drawString(font, item.label(), innerX + 2, cy + 4, TEXT_DIM, true);
+                    cy += 18;
+                }
+                case MenuItem.SPACER -> cy += 6;
+                default -> {
+                    boolean hover = inside(mouseX, mouseY, innerX, cy, innerW, 18);
+                    if (hover && !item.disabled()) g.fill(innerX, cy, innerX + innerW, cy + 18, SELECTED_BG);
+                    drawRadio(g, innerX + 6, cy + 4, item.selected(), item.disabled());
+                    int color = item.disabled() ? LOCKED : (item.selected() ? ACCENT : TEXT);
+                    g.drawString(font, item.label(), innerX + 22, cy + 5, color, true);
+                    qualityRows.add(new PopupRow(innerX, cy, innerW, 18, i, item.action()));
+                    cy += 18;
+                }
+            }
+        }
+        int cx = qualityX + qualityW - 22, cyx = qualityY + 8;
+        boolean xHover = isInside(mouseX, mouseY, cx, cyx, 14, 14);
+        g.drawString(font, "X", cx + 2, cyx + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private boolean handleQualityPanelClick(double mx, double my, int button) {
+        computeQualityPanel();
+        int cx = qualityX + qualityW - 22, cy = qualityY + 8;
+        if (inside(mx, my, cx, cy, 14, 14) || !inside(mx, my, qualityX, qualityY, qualityW, qualityH)) {
+            qualityPanelOpen = false;
+            qualityRows.clear();
+            return true;
+        }
+        for (PopupRow r : qualityRows) {
+            if (inside(mx, my, r.x(), r.y(), r.w(), r.h())) {
+                qualityPanelOpen = false;
+                qualityRows.clear();
+                onMenuClick("quality", r.index(), r.action());
                 return true;
             }
         }
