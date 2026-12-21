@@ -34,6 +34,8 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         if (glasses.isEmpty()) return;
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
+        // Coordinates below are in player-model pixels (8 px head = 0.5 blocks); convert to blocks.
+        pose.scale(1f / 16f, 1f / 16f, 1f / 16f);
         VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(TEX));
         PoseStack.Pose p = pose.last();
         // Player head box in model pixels: x -4..4, y -8..0, z -4..4, front at z=-4.
