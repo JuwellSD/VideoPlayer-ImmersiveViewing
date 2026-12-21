@@ -29,6 +29,8 @@ import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.KeyMapping;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +63,7 @@ public class ImmersiveScreenScreen extends Screen {
     private static final int LOCKED = 0xFF55606E;
     private static final int TRACK = 0xFF2A3345;
     private static final int MENU_TITLE = 0xFFE05A4A;
+    private static final int LOCK_RING = 0xFFFFCC55;
 
     // ---- danmaku settings (mirrors base VideoManagementScreen)
     private static final int[] DANMAKU_RANGE_OPTIONS = {25, 50, 75, 100};
@@ -367,6 +370,26 @@ public class ImmersiveScreenScreen extends Screen {
     /** Transient "resumed at global position" notice after pressing play. */
     private static String pauseNoticeText;
     private static long pauseNoticeUntilNanos;
+    /** General shortcut feedback toast (shown at the old top-bar-under position for 2 seconds). */
+    private static String toastText;
+    private static long toastUntilNanos;
+    /** Q hold-to-unlock tracking. */
+    private long lockHoldStartNanos;
+    private boolean lockHoldActive;
+    /** E hold-to-observe via keyboard. */
+    private boolean observeKeyHeld;
+    private boolean observeByMouse;
+    /** Pending keyboard seek: target ms and deadline. */
+    private long pendingSeekTargetMs = -1L;
+    private long pendingSeekDeadlineNanos;
+    private static final long SEEK_DEBOUNCE_NANOS = 2_000_000_000L;
+    /** When the pause state was changed via the keyboard shortcut (persistent status), vs mouse (fades with UI). */
+    private boolean pauseViaKey;
+    /** Popup/list keyboard navigation. */
+    private int popupKeyIndex = -1;
+    private boolean popupKeyMode;
+    /** Main-hand keys: avoid firing repeated held events. */
+    private long[] lastKeyDownNanos = new long[512];
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -439,32 +462,342 @@ public class ImmersiveScreenScreen extends Screen {
         return false;
     }
 
+    private static void setToast(String text) {
+        toastText = text;
+        toastUntilNanos = System.nanoTime() + 2_000_000_000L;
+    }
+
+    private boolean isKeyRepeat(int keyCode) {
+        long now = System.nanoTime();
+        int idx = Math.floorMod(keyCode, lastKeyDownNanos.length);
+        if (now - lastKeyDownNanos[idx] < 400_000_000L) return true;
+        lastKeyDownNanos[idx] = now;
+        return false;
+    }
+
+    /** True while some modal window owns the input. */
+    private boolean anyModalOpen() {
+        return danmakuPanelOpen || vrSettingsOpen || queueOpen;
+    }
+
+    private boolean popupKeyboardActive() {
+        return openMenu != null;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 256) { // GLFW_KEY_ESCAPE
+        // 1. Modals first
+        if (keyCode == 256) { // ESC
             if (queueOpen && queueInput != null && queueInput.isFocused()) {
                 queueInput.setFocused(false);
                 return true;
             }
-            if (danmakuPanelOpen) {
-                danmakuPanelOpen = false;
-                return true;
-            }
-            if (vrSettingsOpen) {
-                vrSettingsOpen = false;
-                return true;
-            }
-            if (openMenu != null) {
-                openMenu = null;
-                return true;
-            }
+            if (danmakuPanelOpen) { danmakuPanelOpen = false; return true; }
+            if (vrSettingsOpen) { vrSettingsOpen = false; return true; }
+            if (openMenu != null) { closePopup(); return true; }
+            if (observeKeyHeld) { stopObserveKey(); return true; }
+            cancelPendingSeek();
             closeViewer(false);
             return true;
         }
         if (queueOpen && queueInput != null && queueInput.isFocused()) {
             if (queueInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+            return true; // input focused: swallow shortcut keys
+        }
+        // 2. Popup keyboard navigation
+        if (openMenu != null && !danmakuPanelOpen && !vrSettingsOpen && !queueOpen) {
+            if (keyCode == 264 || keyCode == 265) { // DOWN / UP
+                movePopupSelection(keyCode == 264 ? 1 : -1);
+                return true;
+            }
+            if (keyCode == 257 || keyCode == 335) { // ENTER / KP_ENTER
+                activatePopupSelection();
+                return true;
+            }
+        }
+        // 3. VR disables shortcuts
+        if (VrBridge.isVrActive()) return super.keyPressed(keyCode, scanCode, modifiers);
+
+        // 4. While observing via E, all other keys are ignored
+        if (observeKeyHeld) {
+            if (keyCode == 69 && !isKeyRepeat(keyCode)) { /* ignore */ }
+            return true;
+        }
+        // 5. Modals open: only allow ESC (handled above) and block other shortcuts
+        if (anyModalOpen()) return super.keyPressed(keyCode, scanCode, modifiers);
+
+        // 6. Hold-to-unlock Q
+        if (keyCode == 81) { // Q
+            if (globalLocked) {
+                if (!lockHoldActive) {
+                    lockHoldActive = true;
+                    lockHoldStartNanos = System.nanoTime();
+                }
+            } else {
+                // Instant re-lock
+                globalLocked = true;
+                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.locked").getString());
+            }
+            return true;
+        }
+        // 7. Hold-to-observe E
+        if (keyCode == 69) { // E
+            if (!observeKeyHeld) {
+                observeKeyHeld = true;
+                observingHold = true;
+                startObserveKeyLook();
+            }
+            return true;
+        }
+        // 8. Shortcut keys (single-press, ignore auto-repeat)
+        switch (keyCode) {
+            case 32 -> { // SPACE: toggle local pause
+                if (!isKeyRepeat(keyCode)) {
+                    boolean next = !localPaused;
+                    setLocalPaused(next);
+                    pauseViaKey = true;
+                }
+                return true;
+            }
+            case 67 -> { // C: CC subtitles
+                if (!isKeyRepeat(keyCode)) shortcutCycleSubtitles();
+                return true;
+            }
+            case 265 -> { // UP: volume +5
+                if (!isKeyRepeat(keyCode)) shortcutVolume(5);
+                return true;
+            }
+            case 264 -> { // DOWN: volume -5
+                if (!isKeyRepeat(keyCode)) shortcutVolume(-5);
+                return true;
+            }
+            case 266 -> { // PAGE UP: brightness +5
+                if (!isKeyRepeat(keyCode)) shortcutBrightness(5);
+                return true;
+            }
+            case 267 -> { // PAGE DOWN: brightness -5
+                if (!isKeyRepeat(keyCode)) shortcutBrightness(-5);
+                return true;
+            }
+            case 263 -> { // LEFT: seek -5s (debounced)
+                if (!isKeyRepeat(keyCode)) shortcutSeek(-5000L);
+                return true;
+            }
+            case 262 -> { // RIGHT: seek +5s (debounced)
+                if (!isKeyRepeat(keyCode)) shortcutSeek(5000L);
+                return true;
+            }
+            case 68 -> { // D: danmaku toggle
+                if (!isKeyRepeat(keyCode)) {
+                    ClientDanmakuController.toggleGlobal();
+                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.danmaku",
+                            Component.translatable(ClientDanmakuController.isGlobalEnabled()
+                                    ? "gui.videoplayer_immersiveviewing.shortcut.on"
+                                    : "gui.videoplayer_immersiveviewing.shortcut.off").getString()).getString());
+                }
+                return true;
+            }
+            case 70 -> { // F: quality popup
+                if (!isKeyRepeat(keyCode)) toggleShortcutPopup("quality");
+                return true;
+            }
+            case 83 -> { // S: play manage popup
+                if (!isKeyRepeat(keyCode)) toggleShortcutPopup("manage");
+                return true;
+            }
+            case 77 -> { // M: audio exclusive
+                if (!isKeyRepeat(keyCode)) {
+                    audioExclusive = !audioExclusive;
+                    ClientConfig.get().audioExclusive = audioExclusive;
+                    ClientConfig.get().save();
+                    if (audioExclusive) AudioExclusive.apply(target);
+                    else AudioExclusive.restore();
+                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.audio",
+                            Component.translatable(audioExclusive
+                                    ? "gui.videoplayer_immersiveviewing.shortcut.on"
+                                    : "gui.videoplayer_immersiveviewing.shortcut.off").getString()).getString());
+                }
+                return true;
+            }
+            default -> { }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 81) {
+            // Q released: unlock if held long enough, else cancel the ring.
+            if (lockHoldActive) {
+                long held = System.nanoTime() - lockHoldStartNanos;
+                lockHoldActive = false;
+                if (globalLocked && held >= 2_000_000_000L) {
+                    globalLocked = false;
+                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
+                }
+            }
+            return true;
+        }
+        if (keyCode == 69 && observeKeyHeld) {
+            stopObserveKey();
+            return true;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    private void closePopup() {
+        openMenu = null;
+        popupBounds = null;
+        popupRows.clear();
+        popupKeyMode = false;
+        popupKeyIndex = -1;
+    }
+
+    private void toggleShortcutPopup(String id) {
+        stopObserveKey();
+        if (id.equals(openMenu)) {
+            closePopup();
+            return;
+        }
+        // close other panels
+        danmakuPanelOpen = false;
+        vrSettingsOpen = false;
+        if (queueOpen) closeQueueWindow();
+        openMenu = id;
+        popupKeyMode = true;
+        popupKeyIndex = -1;
+        int top = height - BOTTOM_BAR_H;
+        popupX = Math.max(4, Math.min(width - 160, iconX(id)));
+        popupY = top - 90;
+    }
+
+    private void movePopupSelection(int dir) {
+        if (openMenu == null) return;
+        List<MenuItem> items = menuItems(openMenu);
+        List<Integer> selectable = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem it = items.get(i);
+            if (it.kind() == MenuItem.OPTION && !it.disabled()) selectable.add(i);
+        }
+        if (selectable.isEmpty()) return;
+        int curPos = selectable.indexOf(popupKeyIndex);
+        int nextPos = curPos < 0 ? (dir > 0 ? 0 : selectable.size() - 1)
+                : Math.floorMod(curPos + dir, selectable.size());
+        popupKeyIndex = selectable.get(nextPos);
+    }
+
+    private void activatePopupSelection() {
+        if (openMenu == null || popupKeyIndex < 0) return;
+        List<MenuItem> items = menuItems(openMenu);
+        if (popupKeyIndex >= items.size()) return;
+        MenuItem it = items.get(popupKeyIndex);
+        if (it.kind() != MenuItem.OPTION || it.disabled()) return;
+        String action = it.action();
+        String id = openMenu;
+        // For cc menu items have no action (use index); handle index explicitly
+        int idx = popupKeyIndex;
+        onMenuClick(id, idx, action);
+    }
+
+    private void startObserveKeyLook() {
+        observeByMouse = false;
+        startObserveCursor();
+    }
+
+    private void stopObserveKey() {
+        observeKeyHeld = false;
+        observingHold = false;
+        observeByMouse = false;
+        forceCursorNormal();
+    }
+
+    private void shortcutVolume(int delta) {
+        ClientVideoScreen cur = target.getScreen();
+        if (cur == null) return;
+        int v = Mth.clamp(VolumeCompat.get(cur) + delta, 0, 100);
+        VolumeCompat.set(cur, v);
+        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.volume", String.valueOf(v)).getString());
+    }
+
+    private void shortcutBrightness(int delta) {
+        if (VideoPlayerClient.config == null) return;
+        int v = Mth.clamp(VideoPlayerClient.config.brightness + delta, 0, 100);
+        VideoPlayerClient.config.brightness = v;
+        try { VideoPlayerClient.saveConfig(); } catch (Throwable ignored) {}
+        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.brightness", String.valueOf(v)).getString());
+    }
+
+    private void shortcutSeek(long deltaMs) {
+        ClientVideoScreen playback = target.getScreen();
+        if (playback == null) return;
+        if (!canSeek(playback)) {
+            if (globalLocked) setToast(Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString());
+            return;
+        }
+        if (globalLocked) {
+            setToast(Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString());
+            return;
+        }
+        IVideoPlayer player = playback.player;
+        long total = player != null ? Math.max(0L, player.getTotalProgress()) : 0L;
+        long base = pendingSeekTargetMs >= 0 ? pendingSeekTargetMs : globalScreenProgress(playback);
+        long guard = Math.min(1000L, Math.max(1L, total / 20L));
+        long target = Mth.clamp(base + deltaMs, 0L, Math.max(0L, total - guard));
+        pendingSeekTargetMs = target;
+        pendingSeekDeadlineNanos = System.nanoTime() + SEEK_DEBOUNCE_NANOS;
+        dragProgressMs = target;
+        // Temporarily show bottom UI while adjusting
+        toolbarEntryUntil = System.nanoTime() + 500_000_000L;
+    }
+
+    private void cancelPendingSeek() {
+        pendingSeekTargetMs = -1L;
+    }
+
+    private long lastSeekUiHoldNanos;
+    private boolean seekUiHold;
+
+    private void shortcutCycleSubtitles() {
+        ClientVideoScreen playback = target.getScreen();
+        ClientSubtitleController sub = playback != null ? playback.subtitles() : null;
+        if (sub == null || !sub.availableForCurrentVideo()) {
+            setToast(Component.translatable("gui.videoplayer_immersiveviewing.no_subtitle").getString());
+            return;
+        }
+        List<ClientSubtitleController.Option> options = sub.options();
+        if (options.isEmpty()) {
+            setToast(Component.translatable(sub.catalogLoaded()
+                    ? "gui.videoplayer_immersiveviewing.no_subtitle"
+                    : "gui.videoplayer_immersiveviewing.subtitle_loading").getString());
+            return;
+        }
+        if (options.size() == 1) {
+            // Toggle the only track on/off
+            if (sub.hasSelectedTrack()) {
+                sub.select("");
+                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.cc_off").getString());
+            } else {
+                ClientSubtitleController.Option o = options.get(0);
+                String lbl = o.label() != null && !o.label().isBlank() ? o.label() : (o.language() == null || o.language().isBlank() ? "CC" : o.language());
+                sub.select(o.key());
+                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.cc_on", lbl).getString());
+            }
+            return;
+        }
+        // Multiple tracks: open popup for selection
+        if ("cc".equals(openMenu)) {
+            closePopup();
+            return;
+        }
+        danmakuPanelOpen = false;
+        vrSettingsOpen = false;
+        if (queueOpen) closeQueueWindow();
+        openMenu = "cc";
+        popupKeyMode = true;
+        popupKeyIndex = -1;
+        int top = height - BOTTOM_BAR_H;
+        popupX = Math.max(4, Math.min(width - 160, iconX("cc")));
+        popupY = top - 90;
     }
 
     @Override
@@ -581,29 +914,82 @@ public class ImmersiveScreenScreen extends Screen {
         return Math.max(0L, p);
     }
 
-    /** Constant status line shown under the top bar while paused / right after resuming. */
+    /** Constant status line inside the top bar area: persistent when paused via keyboard shortcut, otherwise fades with the UI. */
     private void drawPauseStatus(GuiGraphics g) {
-        String text = null;
-        int color = ACCENT;
-        if (localPaused || isLocalPausedScreen(target)) {
-            ClientVideoScreen playback = target != null ? target.getScreen() : null;
-            long p = globalScreenProgress(playback);
-            text = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.current",
-                    String.valueOf(p / 60000L), String.valueOf((p / 1000L) % 60L)).getString();
-            color = ACCENT;
+        boolean paused = localPaused || isLocalPausedScreen(target);
+        if (paused) {
+            // Keyboard-shortcut pause keeps the status permanently visible; mouse pause fades with the toolbar.
+            boolean visible = pauseViaKey || fade > 0.02f;
+            if (visible) {
+                int alpha = pauseViaKey ? 255 : Math.max(0, Math.min(255, (int) (255 * fade)));
+                ClientVideoScreen playback = target != null ? target.getScreen() : null;
+                long p = globalScreenProgress(playback);
+                String text = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.current",
+                        String.valueOf(p / 60000L), String.valueOf((p / 1000L) % 60L)).getString();
+                int tw = font.width(text);
+                int cx = width / 2;
+                int y = 40;
+                int pad = 5;
+                int bgA = Math.max(0, Math.min(255, (int) (0xB0 * alpha / 255f)));
+                g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, (bgA << 24) | 0x101520);
+                g.drawCenteredString(font, text, cx, y, withAlpha(ACCENT, alpha));
+            }
         } else if (pauseNoticeText != null && System.nanoTime() < pauseNoticeUntilNanos) {
-            text = pauseNoticeText;
-            color = 0xFF7CFF8A;
+            String text = pauseNoticeText;
+            int tw = font.width(text);
+            int cx = width / 2;
+            int y = 40;
+            int pad = 5;
+            g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, 0xB0101520);
+            g.drawCenteredString(font, text, cx, y, 0xFF7CFF8A);
         } else if (pauseNoticeText != null) {
             pauseNoticeText = null;
         }
-        if (text == null || text.isEmpty()) return;
+    }
+
+    /** 2-second shortcut feedback toast, shown in the same top-bar slot and never hidden with the toolbar. */
+    private void drawToast(GuiGraphics g) {
+        if (toastText == null) return;
+        if (System.nanoTime() >= toastUntilNanos) {
+            toastText = null;
+            return;
+        }
+        String text = toastText;
         int tw = font.width(text);
         int cx = width / 2;
-        int y = TOP_BAR_H + 4;
+        int y = 40;
         int pad = 5;
         g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, 0xB0101520);
-        g.drawCenteredString(font, text, cx, y, color);
+        g.drawCenteredString(font, text, cx, y, ACCENT);
+    }
+
+    /** Q hold-to-unlock: force-show the lock button and draw a clockwise progress ring around it. */
+    private void drawLockHoldOverlay(GuiGraphics g, long now) {
+        if (!lockHoldActive || !globalLocked) return;
+        int x = lockButtonX(), y = 10;
+        float progress = Mth.clamp((now - lockHoldStartNanos) / 2_000_000_000f, 0f, 1f);
+        drawButtonBox(g, x, y, BTN, true, 0xFF2A2F3A);
+        drawIconLock(g, x, y, ACCENT);
+        // perimeter progress: 4 sides clockwise starting top-left
+        int per = BTN * 4;
+        int target = Math.round(per * progress);
+        int remaining = target;
+        int lx = x, ly = y, size = BTN;
+        // top edge left->right
+        int len = Math.min(remaining, size);
+        if (len > 0) g.fill(lx, ly, lx + len, ly + 1, LOCK_RING);
+        remaining -= len;
+        // right edge top->bottom
+        len = Math.min(remaining, size);
+        if (len > 0) g.fill(lx + size - 1, ly, lx + size, ly + len, LOCK_RING);
+        remaining -= len;
+        // bottom edge right->left
+        len = Math.min(remaining, size);
+        if (len > 0) g.fill(lx + size - len, ly + size - 1, lx + size, ly + size, LOCK_RING);
+        remaining -= len;
+        // left edge bottom->top
+        len = Math.min(remaining, size);
+        if (len > 0) g.fill(lx, ly + size - len, lx + 1, ly + size, LOCK_RING);
     }
 
     /** Progress this client should show when resuming the given playback. */
@@ -729,6 +1115,11 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** Start hold-to-observe look: hide and recenter the cursor without grabbing the mouse (grabMouse would close this Screen). */
     private void startObserveLook() {
+        observeByMouse = true;
+        startObserveCursor();
+    }
+
+    private void startObserveCursor() {
         try {
             if (minecraft == null || minecraft.getWindow() == null) return;
             long handle = minecraft.getWindow().getWindow();
@@ -744,6 +1135,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void endObserveLook() {
         observingHold = false;
+        observeByMouse = false;
         forceCursorNormal();
     }
 
@@ -755,7 +1147,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             long handle = mc.getWindow().getWindow();
-            if (GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
+            if (observeByMouse && GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
                 endObserveLook();
                 return;
             }
@@ -835,6 +1227,23 @@ public class ImmersiveScreenScreen extends Screen {
         if (moved) {
             lastMouseMoveNanos = now;
         }
+        // Pending keyboard seek: keep the toolbar visible while waiting; apply after 2 seconds idle.
+        if (pendingSeekTargetMs >= 0) {
+            ClientVideoScreen pendingPlayback = target.getScreen();
+            if (pendingPlayback == null || !canSeek(pendingPlayback) || globalLocked) {
+                cancelPendingSeek();
+                dragProgressMs = -1;
+            } else if (now >= pendingSeekDeadlineNanos) {
+                long targetMs = pendingSeekTargetMs;
+                pendingSeekTargetMs = -1L;
+                dragProgressMs = -1;
+                applySeek(pendingPlayback, targetMs);
+                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.seeked",
+                        String.valueOf(targetMs / 60000L), String.valueOf((targetMs / 1000L) % 60L)).getString());
+            } else {
+                dragProgressMs = pendingSeekTargetMs;
+            }
+        }
         boolean nearEdge = mouseY <= TOP_BAR_H || mouseY >= height - BOTTOM_BAR_H;
         // Brief entry hint: show the toolbar when the viewer opens, but once the mouse
         // leaves the top/bottom bars it hides immediately (same as the original behavior).
@@ -843,7 +1252,8 @@ public class ImmersiveScreenScreen extends Screen {
         }
         boolean entryShow = now < toolbarEntryUntil;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
-        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow);
+        boolean seekHold = pendingSeekTargetMs >= 0;
+        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow || seekHold || lockHoldActive || observeKeyHeld);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
@@ -865,13 +1275,15 @@ public class ImmersiveScreenScreen extends Screen {
 
         // ---- video + overlays
         drawVideo(g);
-        drawPauseStatus(g);
 
         if (fade > 0.02f && !modalOpen) {
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
             if (openMenu != null) drawPopup(g, mouseX, mouseY);
         }
+        drawLockHoldOverlay(g, now);
+        drawPauseStatus(g);
+        drawToast(g);
         if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
         if (queueOpen) {
             drawQueueWindow(g, mouseX, mouseY);
@@ -968,7 +1380,10 @@ public class ImmersiveScreenScreen extends Screen {
         g.fill(0, 0, width, height, 0xFF000000);
         WorldCapture.drawFlipped(g, 0, 0, width, height);
         g.fill(0, 0, width, 22, 0x90000000);
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint"), width / 2, 7, ACCENT);
+        String hint = observeKeyHeld
+                ? Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint_key").getString()
+                : Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint").getString();
+        g.drawCenteredString(font, hint, width / 2, 7, ACCENT);
     }
 
     boolean fitStretch() {
@@ -1001,7 +1416,7 @@ public class ImmersiveScreenScreen extends Screen {
         drawButtonBox(g, lx, ly, BTN, lockHover, globalLocked ? 0xFF2A2F3A : 0xFF1E3A2C);
         drawIconLock(g, lx, ly, globalLocked ? ACCENT : 0xFF7CFF8A);
         if (lockHover) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), ChatFormatting.YELLOW);
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), "Q", true), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), ChatFormatting.WHITE);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc.warn"), ChatFormatting.RED);
         }
@@ -1028,7 +1443,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (localPaused) drawIconPlay(g, px, sy, pauseColor);
         else drawIconPause(g, px, sy, pauseColor);
         if (pauseHover) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.pause"), ChatFormatting.YELLOW);
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.pause"), "Space", false), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn1"), ChatFormatting.RED);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.desc"), ChatFormatting.WHITE);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn2"), ChatFormatting.RED);
@@ -1041,7 +1456,7 @@ public class ImmersiveScreenScreen extends Screen {
             drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
             drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
             if (obsHover) {
-                addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.observe"), ChatFormatting.YELLOW);
+                addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.observe"), "E", true), ChatFormatting.YELLOW);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc2"), ChatFormatting.WHITE);
             }
@@ -1092,11 +1507,14 @@ public class ImmersiveScreenScreen extends Screen {
         int fillW = Math.round(pw * ratio);
         g.fill(px, py, px + fillW, py + 4, barFg);
         int kx = px + fillW;
-        int knobColor = globalLocked ? 0xFFE05A4A : 0xFFFFFFFF;
+        int knobColor = globalLocked ? 0xFFE05A4A : (pendingSeekTargetMs >= 0 ? 0xFF7CFF8A : 0xFFFFFFFF);
         g.fill(kx - 2, py - 2, kx + 2, py + 6, knobColor);
 
         // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
+        if (!VrBridge.isVrActive() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.progress"), "←→", false), ChatFormatting.YELLOW);
+        }
 
         int rowY = top + ROW_Y_OFFSET;
         int bx = 12;
@@ -1197,7 +1615,16 @@ public class ImmersiveScreenScreen extends Screen {
         g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
         g.drawString(font, shortLabel(label) + " " + value, x + 4, y + 2, TEXT_DIM, true);
         if (hover) {
-            addTooltip(label.copy(), ChatFormatting.YELLOW);
+            Component tip = label.copy();
+            if (!VrBridge.isVrActive()) {
+                String lbl = label.getString();
+                if (lbl.equals(Component.translatable("gui.videoplayer_immersiveviewing.volume").getString())) {
+                    tip = withShortcut(tip, "↑↓", false);
+                } else if (lbl.equals(Component.translatable("gui.videoplayer_immersiveviewing.brightness").getString())) {
+                    tip = withShortcut(tip, "PgUp/PgDn", false);
+                }
+            }
+            addTooltip(tip, ChatFormatting.YELLOW);
             addTooltipLine(Component.literal(value + "%"), ChatFormatting.WHITE);
         }
         return x + w + 6;
@@ -1210,6 +1637,17 @@ public class ImmersiveScreenScreen extends Screen {
         drawIcon(g, x, y, icon, color);
         if (hover) {
             Component tip = title.copy();
+            String key = switch (id) {
+                case "quality" -> "F";
+                case "danmaku" -> "D";
+                case "cc" -> "C";
+                case "manage" -> "S";
+                case "audio" -> "M";
+                default -> null;
+            };
+            if (key != null && !VrBridge.isVrActive()) {
+                tip = withShortcut(tip, key, false);
+            }
             if (lockAffected && globalLocked) {
                 tip = Component.empty().append(tip).append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
             }
@@ -1246,6 +1684,19 @@ public class ImmersiveScreenScreen extends Screen {
         }
         int x = Mth.clamp(popupX, 4, Math.max(4, width - w - 4));
         int y = Mth.clamp(popupY, TOP_BAR_H + 4, Math.max(TOP_BAR_H + 4, height - BOTTOM_BAR_H - h - 4));
+        if (popupKeyIndex < 0) {
+            // Default keyboard selection: the currently selected option, else the first enabled one.
+            for (int i = 0; i < items.size(); i++) {
+                MenuItem it = items.get(i);
+                if (it.kind() == MenuItem.OPTION && it.selected() && !it.disabled()) { popupKeyIndex = i; break; }
+            }
+            if (popupKeyIndex < 0) {
+                for (int i = 0; i < items.size(); i++) {
+                    MenuItem it = items.get(i);
+                    if (it.kind() == MenuItem.OPTION && !it.disabled()) { popupKeyIndex = i; break; }
+                }
+            }
+        }
         g.fill(x, y, x + w, y + h, 0xF0101520);
         g.renderOutline(x, y, w, h, PANEL_BORDER);
         popupRows.clear();
@@ -1259,7 +1710,9 @@ public class ImmersiveScreenScreen extends Screen {
                 case MenuItem.SPACER -> {}
                 default -> {
                     boolean hover = mouseX >= x && mouseX < x + w && mouseY >= cy && mouseY < cy + ih;
-                    if (hover && !item.disabled()) g.fill(x + 1, cy, x + w - 1, cy + ih, SELECTED_BG);
+                    boolean keySel = popupKeyMode && popupKeyIndex == i;
+                    if ((hover || keySel) && !item.disabled()) g.fill(x + 1, cy, x + w - 1, cy + ih, keySel ? 0xFF3A4A66 : SELECTED_BG);
+                    if (keySel && !item.disabled()) g.renderOutline(x + 1, cy, w - 2, ih, ACCENT);
                     drawRadio(g, x + 10, cy + (ih - 10) / 2, item.selected(), item.disabled());
                     int color = item.disabled() ? LOCKED : (item.selected() ? TEXT_DIM : TEXT);
                     g.drawString(font, item.label(), x + 28, cy + 6, color, true);
@@ -1908,6 +2361,10 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (pendingSeekTargetMs >= 0) {
+            cancelPendingSeek();
+            dragProgressMs = -1;
+        }
         if (observingHold) return true;
         if (armUiHidden) return handleArmHiddenClick(mx, my, button);
         if (button != 0) return super.mouseClicked(mx, my, button);
@@ -1926,9 +2383,7 @@ public class ImmersiveScreenScreen extends Screen {
         // popup menu (may be opened anywhere in the screen above the bar)
         if (openMenu != null && popupBounds != null) {
             if (handlePopupClick(mx, my)) return true;
-            openMenu = null;
-            popupBounds = null;
-            popupRows.clear();
+            closePopup();
         }
 
         // top bar
@@ -1947,12 +2402,16 @@ public class ImmersiveScreenScreen extends Screen {
             int sx = (width - sw) / 2;
             if (isInside((int) mx, (int) my, sx, 10, sw, BTN)) {
                 openMenu = openMenu != null && openMenu.equals("switch") ? null : "switch";
+                popupKeyIndex = -1;
+                popupKeyMode = false;
                 popupX = sx;
                 popupY = 32;
                 return true;
             }
             if (isInside((int) mx, (int) my, pauseButtonX(), 10, BTN, BTN)) {
-                setLocalPaused(!localPaused);
+                boolean next = !localPaused;
+                if (!next) pauseViaKey = false;
+                setLocalPaused(next);
                 return true;
             }
         }
@@ -2051,7 +2510,7 @@ public class ImmersiveScreenScreen extends Screen {
     public boolean mouseReleased(double mx, double my, int button) {
         if (armUiHidden) return true;
         if (observingHold) {
-            if (button == 0) endObserveLook();
+            if (button == 0 && observeByMouse) endObserveLook();
             return true;
         }
         if (!dmSliderDrag.isEmpty()) {
@@ -2162,6 +2621,8 @@ public class ImmersiveScreenScreen extends Screen {
             }
             default -> {
                 openMenu = openMenu != null && openMenu.equals(id) ? null : id;
+                popupKeyIndex = -1;
+                popupKeyMode = false;
                 int top = height - BOTTOM_BAR_H;
                 popupX = Math.max(4, Math.min(width - 160, iconX(id)));
                 popupY = top - 90;
@@ -2475,6 +2936,29 @@ public class ImmersiveScreenScreen extends Screen {
     // ================================================================ tooltips (wrapped, clamped)
 
     /** Normal single-line tooltip text is always drawn white. */
+    /** Shortcut suffix shown in tooltip titles; empty in VR or when there is no shortcut. */
+    private Component shortcutHint(String key, boolean hold) {
+        if (VrBridge.isVrActive()) return Component.empty();
+        String text;
+        if (hold) {
+            String holdKey = "Q".equals(key) ? "gui.videoplayer_immersiveviewing.shortcut.hold.q"
+                    : "E".equals(key) ? "gui.videoplayer_immersiveviewing.shortcut.hold.e"
+                    : "gui.videoplayer_immersiveviewing.shortcut.hold_suffix";
+            text = "gui.videoplayer_immersiveviewing.shortcut.hold.q".equals(holdKey) || "gui.videoplayer_immersiveviewing.shortcut.hold.e".equals(holdKey)
+                    ? Component.translatable(holdKey).getString()
+                    : Component.translatable(holdKey, key).getString();
+        } else {
+            text = key;
+        }
+        return Component.literal("（" + text + "）");
+    }
+
+    private Component withShortcut(Component title, String key, boolean hold) {
+        Component hint = shortcutHint(key, hold);
+        if (hint.getString().isEmpty()) return title;
+        return Component.empty().append(title).append(hint);
+    }
+
     private void addTooltip(Component line, ChatFormatting color) {
         tooltipLines.add(line.copy().withStyle(ChatFormatting.WHITE));
     }

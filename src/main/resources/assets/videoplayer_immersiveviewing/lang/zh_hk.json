@@ -94,5 +94,21 @@
   "gui.videoplayer_immersiveviewing.pause.desc": "點擊後本地將暫停影片的播放，但不影響該螢幕在其它玩家眼裡的播放進度，在其它玩家眼裡該影片依然繼續播放，不受你使用暫停的影響，在你重新播放後會繼續播放並自動同步進度，若你正在和其他人觀看影片後離開使用該暫停鍵，",
   "gui.videoplayer_immersiveviewing.pause.warn2": "此操作可能會導致你在重新播放後錯過相當一部分的影片內容",
   "gui.videoplayer_immersiveviewing.pause.status.current": "當前全局屏幕已播到 %s 分 %s 秒",
-  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已恢復到當前全局屏幕播放的 %s 分 %s 秒"
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已恢復到當前全局屏幕播放的 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.shortcut.hold_suffix": "%s，需按住兩秒",
+  "gui.videoplayer_immersiveviewing.shortcut.locked": "全局鎖已開啟",
+  "gui.videoplayer_immersiveviewing.shortcut.unlocked": "全局鎖已解除（已解鎖）",
+  "gui.videoplayer_immersiveviewing.shortcut.danmaku": "彈幕：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.audio": "屏幕音頻獨佔：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.on": "開啟",
+  "gui.videoplayer_immersiveviewing.shortcut.off": "關閉",
+  "gui.videoplayer_immersiveviewing.shortcut.volume": "個人音量：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.brightness": "亮度：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.seeked": "已跳轉到 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_on": "字幕已切換到：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_off": "字幕已關閉",
+  "gui.videoplayer_immersiveviewing.progress": "進度",
+  "gui.videoplayer_immersiveviewing.observe.release_hint_key": "鬆開 E 返回影片",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q，需按住兩秒",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "按住 E"
 }

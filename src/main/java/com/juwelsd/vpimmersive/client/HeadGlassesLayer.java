@@ -25,14 +25,21 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         if (glasses.isEmpty()) return;
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
-        // Position glasses at the front of the head
-        pose.translate(0.0f, 0.0f, 0.0f);
-        pose.scale(0.625f, -0.625f, -0.625f);
+        // Render the dedicated 3D head model directly at the front of the head, facing forward (-z).
+        // Only the front and top area is used; the side arms are short so nothing shows behind the head.
         pose.translate(0.0f, 0.0f, -0.25f);
-        com.mojang.blaze3d.vertex.PoseStack p = pose;
-        net.minecraft.client.Minecraft.getInstance().getItemRenderer().renderStatic(
-                player, glasses, ItemDisplayContext.HEAD, false, p, buffer, player.level(), packedLight,
-                OverlayTexture.NO_OVERLAY, player.getId());
+        pose.scale(0.625f, -0.625f, -0.625f);
+        net.minecraft.client.resources.model.ModelResourceLocation headModel =
+                net.minecraft.client.resources.model.ModelResourceLocation.inventory(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                                "videoplayer_immersiveviewing", "immersive_glasses_3d"));
+        var baked = net.minecraft.client.Minecraft.getInstance().getModelManager().getModel(headModel);
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        var renderer = mc.getItemRenderer();
+        var bufferSource = mc.renderBuffers().bufferSource();
+        renderer.render(glasses, ItemDisplayContext.HEAD, false, pose,
+                bufferSource, packedLight, OverlayTexture.NO_OVERLAY, baked);
+        bufferSource.endBatch();
         pose.popPose();
     }
 

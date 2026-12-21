@@ -94,5 +94,21 @@
   "gui.videoplayer_immersiveviewing.pause.desc": "クリックするとローカルでのみ動画の再生を一時停止しますが、他のプレイヤーに見える画面の再生進行には影響しません。他のプレイヤーには動画が引き続き再生され、あなたの一時停止の影響を受けません。再開すると続きから再生され、自動的に進行が同期されます。他の人と一緒に視聴しているときにこの一時停止ボタンを使用して離れた場合、",
   "gui.videoplayer_immersiveviewing.pause.warn2": "再開後に動画のかなりの部分を見逃す可能性があります",
   "gui.videoplayer_immersiveviewing.pause.status.current": "現在のグローバル画面の再生位置：%s 分 %s 秒",
-  "gui.videoplayer_immersiveviewing.pause.status.resumed": "グローバル画面の再生位置 %s 分 %s 秒に復帰しました"
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "グローバル画面の再生位置 %s 分 %s 秒に復帰しました",
+  "gui.videoplayer_immersiveviewing.shortcut.hold_suffix": "%s、2秒長押し",
+  "gui.videoplayer_immersiveviewing.shortcut.locked": "グローバルロック ON",
+  "gui.videoplayer_immersiveviewing.shortcut.unlocked": "グローバルロック解除",
+  "gui.videoplayer_immersiveviewing.shortcut.danmaku": "コメント：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.audio": "画面音声独占：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.on": "オン",
+  "gui.videoplayer_immersiveviewing.shortcut.off": "オフ",
+  "gui.videoplayer_immersiveviewing.shortcut.volume": "音量：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.brightness": "明るさ：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.seeked": "%s分%s秒へ移動しました",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_on": "字幕を切替：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_off": "字幕オフ",
+  "gui.videoplayer_immersiveviewing.progress": "進行度",
+  "gui.videoplayer_immersiveviewing.observe.release_hint_key": "E を離して動画に戻る",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q、2秒長押し",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "E を長押し"
 }

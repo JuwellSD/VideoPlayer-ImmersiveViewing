@@ -94,5 +94,21 @@
   "gui.videoplayer_immersiveviewing.pause.desc": "點之則本地暫停片之播，然不礙他客所見此幕之進，他客所見片中猶續播，不為汝停所動；汝復播則續之且自同其進，若汝與眾人觀片而離用此停鈕，",
   "gui.videoplayer_immersiveviewing.pause.warn2": "此舉恐使汝復播後失片中甚多之內容",
   "gui.videoplayer_immersiveviewing.pause.status.current": "今全幕已播至 %s 分 %s 秒",
-  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已復至今全幕所播之 %s 分 %s 秒"
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已復至今全幕所播之 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.shortcut.hold_suffix": "%s，須按二息",
+  "gui.videoplayer_immersiveviewing.shortcut.locked": "全鎖已啟",
+  "gui.videoplayer_immersiveviewing.shortcut.unlocked": "全鎖已解",
+  "gui.videoplayer_immersiveviewing.shortcut.danmaku": "彈幕：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.audio": "屏聲獨占：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.on": "啟",
+  "gui.videoplayer_immersiveviewing.shortcut.off": "閉",
+  "gui.videoplayer_immersiveviewing.shortcut.volume": "個人之音：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.brightness": "明度：%s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.seeked": "已躍至 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_on": "字已易為：%s",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_off": "字已閉",
+  "gui.videoplayer_immersiveviewing.progress": "進度",
+  "gui.videoplayer_immersiveviewing.observe.release_hint_key": "鬆 E 以歸片",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q，須按二息",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "按 E"
 }

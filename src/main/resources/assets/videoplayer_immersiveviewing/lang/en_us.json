@@ -94,5 +94,21 @@
   "gui.videoplayer_immersiveviewing.pause.desc": "Clicking pauses playback locally without affecting the screen's progress for other players. Other players will still see the video continue playing, unaffected by your pause. When you resume, playback continues and automatically syncs progress. If you leave while watching with others and use this pause button,",
   "gui.videoplayer_immersiveviewing.pause.warn2": "this may cause you to miss a significant portion of the video after resuming",
   "gui.videoplayer_immersiveviewing.pause.status.current": "Current global screen position: %s min %s s",
-  "gui.videoplayer_immersiveviewing.pause.status.resumed": "Resumed to current global screen position: %s min %s s"
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "Resumed to current global screen position: %s min %s s",
+  "gui.videoplayer_immersiveviewing.shortcut.hold_suffix": "%s, hold for 2 seconds",
+  "gui.videoplayer_immersiveviewing.shortcut.locked": "Global lock is on",
+  "gui.videoplayer_immersiveviewing.shortcut.unlocked": "Global lock released (unlocked)",
+  "gui.videoplayer_immersiveviewing.shortcut.danmaku": "Danmaku: %s",
+  "gui.videoplayer_immersiveviewing.shortcut.audio": "Screen audio exclusive: %s",
+  "gui.videoplayer_immersiveviewing.shortcut.on": "On",
+  "gui.videoplayer_immersiveviewing.shortcut.off": "Off",
+  "gui.videoplayer_immersiveviewing.shortcut.volume": "Volume: %s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.brightness": "Brightness: %s%%",
+  "gui.videoplayer_immersiveviewing.shortcut.seeked": "Jumped to %s min %s s",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_on": "Subtitles switched to: %s",
+  "gui.videoplayer_immersiveviewing.shortcut.cc_off": "Subtitles off",
+  "gui.videoplayer_immersiveviewing.progress": "Progress",
+  "gui.videoplayer_immersiveviewing.observe.release_hint_key": "Release E to return to video",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q, hold 2s",
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "Hold E"
 }
