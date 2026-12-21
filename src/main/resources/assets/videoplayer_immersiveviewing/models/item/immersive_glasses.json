@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "videoplayer_immersiveviewing:item/immersive_glasses"
-  }
+  "parent": "videoplayer_immersiveviewing:item/immersive_glasses_3d"
 }
