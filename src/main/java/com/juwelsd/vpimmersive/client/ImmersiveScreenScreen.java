@@ -392,8 +392,8 @@ public class ImmersiveScreenScreen extends Screen {
     /** Popup/list keyboard navigation. */
     private int popupKeyIndex = -1;
     private boolean popupKeyMode;
-    /** Main-hand keys: avoid firing repeated held events. */
-    private long[] lastKeyDownNanos = new long[512];
+    /** Physical key-down state per key code: filters GLFW auto-repeat without blocking fast re-taps. */
+    private final boolean[] keyHeldDown = new boolean[512];
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -421,6 +421,7 @@ public class ImmersiveScreenScreen extends Screen {
         vrScreenHidden = ClientConfig.get().vrScreenHidden;
         armUiHidden = ClientConfig.get().vrArmUiHidden && VrBridge.isVrActive();
         moveKeyW = moveKeyA = moveKeyS = moveKeyD = false;
+        java.util.Arrays.fill(keyHeldDown, false);
         ClientVideoScreen current = target.getScreen();
         IVideoPlayer player = current != null ? current.player : null;
         // A local pause survives closing the UI (ESC) but leaves the client decoder under our control.
@@ -476,10 +477,11 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private boolean isKeyRepeat(int keyCode) {
-        long now = System.nanoTime();
-        int idx = Math.floorMod(keyCode, lastKeyDownNanos.length);
-        if (now - lastKeyDownNanos[idx] < 400_000_000L) return true;
-        lastKeyDownNanos[idx] = now;
+        int idx = Math.floorMod(keyCode, keyHeldDown.length);
+        // GLFW sends keyPressed again (with the repeat action) while a key stays physically down;
+        // keyReleased clears this flag, so distinct rapid taps always fire.
+        if (keyHeldDown[idx]) return true;
+        keyHeldDown[idx] = true;
         return false;
     }
 
@@ -648,6 +650,7 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         trackMoveKey(keyCode, false);
+        keyHeldDown[Math.floorMod(keyCode, keyHeldDown.length)] = false;
         if (keyCode == 81) {
             // Releasing early cancels the ring; full 2-second hold already unlocks in render().
             lockQHeld = false;

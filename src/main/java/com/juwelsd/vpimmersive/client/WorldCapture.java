@@ -43,6 +43,17 @@ final class WorldCapture {
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, captured.frameBufferId);
             GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height,
                     0, 0, captured.width, captured.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            // The main framebuffer is cleared with alpha 0 and the sky/fog region does not write
+            // alpha back to 1 (vanilla clears with clearColor(r, g, b, 0.0F)). Re-drawing that
+            // copy with the GUI translucent blend would multiply those pixels by 0 and turn the
+            // horizon band and sky specks black, so force the capture's alpha channel to opaque.
+            boolean scissor = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            if (scissor) GlStateManager._disableScissorTest();
+            GlStateManager._colorMask(false, false, false, true);
+            GlStateManager._clearColor(0f, 0f, 0f, 1f);
+            GlStateManager._clear(GL_COLOR_BUFFER_BIT, false);
+            GlStateManager._colorMask(true, true, true, true);
+            if (scissor) GlStateManager._enableScissorTest();
             GlStateManager._glBindFramebuffer(GL_FRAMEBUFFER, prevFbo);
         } catch (Throwable ignored) {
         }
