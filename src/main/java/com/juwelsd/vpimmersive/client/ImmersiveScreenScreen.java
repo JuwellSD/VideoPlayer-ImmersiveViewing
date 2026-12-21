@@ -357,6 +357,8 @@ public class ImmersiveScreenScreen extends Screen {
     private String vrSliderDrag = "";
     private boolean armUiHidden = false;
     private boolean vrScreenHidden = false;
+    /** WASD held states tracked directly because an open Screen swallows KeyMapping ticks. */
+    private boolean moveKeyW, moveKeyA, moveKeyS, moveKeyD;
     /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
     private boolean localPaused = false;
     private IVideoPlayer pausedPlayer;
@@ -417,6 +419,8 @@ public class ImmersiveScreenScreen extends Screen {
     protected void init() {
         ClientState.setActiveScreen(this);
         vrScreenHidden = ClientConfig.get().vrScreenHidden;
+        armUiHidden = ClientConfig.get().vrArmUiHidden && VrBridge.isVrActive();
+        moveKeyW = moveKeyA = moveKeyS = moveKeyD = false;
         ClientVideoScreen current = target.getScreen();
         IVideoPlayer player = current != null ? current.player : null;
         // A local pause survives closing the UI (ESC) but leaves the client decoder under our control.
@@ -488,8 +492,19 @@ public class ImmersiveScreenScreen extends Screen {
         return openMenu != null;
     }
 
+    private void trackMoveKey(int keyCode, boolean down) {
+        switch (keyCode) {
+            case 87 -> moveKeyW = down;
+            case 65 -> moveKeyA = down;
+            case 83 -> moveKeyS = down;
+            case 68 -> moveKeyD = down;
+            default -> { }
+        }
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        trackMoveKey(keyCode, true);
         // 1. Modals first
         if (keyCode == 256) { // ESC
             if (queueOpen && queueInput != null && queueInput.isFocused()) {
@@ -632,6 +647,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        trackMoveKey(keyCode, false);
         if (keyCode == 81) {
             // Releasing early cancels the ring; full 2-second hold already unlocks in render().
             lockQHeld = false;
@@ -1084,6 +1100,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void finishCleanup() {
         observingHold = false;
+        moveKeyW = moveKeyA = moveKeyS = moveKeyD = false;
         VrBridge.exit();
         AudioExclusive.restore();
         ClientState.setActiveScreen(null);
@@ -1200,9 +1217,14 @@ public class ImmersiveScreenScreen extends Screen {
         if (area != null && area != target.area && AudioExclusive.isActive()) {
             AudioExclusive.apply(target);
         }
+        // Arm-UI hiding is a VR-only preference: on desktop the UI must stay usable, and when VR
+        // becomes active again the player's remembered preference takes over.
         if (VrBridge.isVrActive()) {
+            armUiHidden = ClientConfig.get().vrArmUiHidden;
             renderVrMode(g, mouseX, mouseY, partialTick);
             return;
+        } else {
+            armUiHidden = false;
         }
 
         // ---- input focus bookkeeping: release the mouse grab once when the viewer takes over
@@ -1249,6 +1271,11 @@ public class ImmersiveScreenScreen extends Screen {
         }
         boolean entryShow = now < toolbarEntryUntil;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
+        // Large secondary panels cover the bottom UI; hide it immediately (no fade-out ghosting).
+        if (modalOpen) {
+            toolbarVisible = false;
+            fade = 0f;
+        }
         boolean seekHold = pendingSeekTargetMs >= 0;
         // Lock hold uses its own standalone overlay (lock button + ring), not the whole toolbar.
         if (lockHoldActive && globalLocked && now - lockHoldStartNanos >= 2_000_000_000L) {
@@ -1476,6 +1503,7 @@ public class ImmersiveScreenScreen extends Screen {
     // ================================================================ bottom bar
 
     private void drawBottomBar(GuiGraphics g, int mouseX, int mouseY) {
+        if (anyModalOpen()) return; // large panels hide the whole bottom UI instantly
         int top = height - BOTTOM_BAR_H;
         g.fillGradient(0, top, width, height, 0x00000000, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
         g.fill(0, top, width, top + 1, withAlpha(PANEL_BORDER, (int) (255 * fade)));
@@ -3118,6 +3146,21 @@ public class ImmersiveScreenScreen extends Screen {
         return observingHold;
     }
 
+    /** Movement is toggled by the VR "allow move" setting; also applies to desktop observe hold. */
+    boolean allowsMove() {
+        return ClientConfig.get().vrAllowMove;
+    }
+
+    /** Forward impulse from keyboard WASD tracked while the Screen is open (+1 W / -1 S). */
+    float moveForward() {
+        return (moveKeyW ? 1f : 0f) - (moveKeyS ? 1f : 0f);
+    }
+
+    /** Left impulse from keyboard WASD tracked while the Screen is open (+1 A / -1 D). */
+    float moveLeft() {
+        return (moveKeyA ? 1f : 0f) - (moveKeyD ? 1f : 0f);
+    }
+
     boolean wantsObserve() {
         if (VrBridge.isVrActive()) return false;
         return observingHold || (fade > 0.02f && isHoverObserveButton());
@@ -3137,8 +3180,19 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void setArmUiHidden(boolean hidden) {
-        armUiHidden = hidden;
-        if (hidden) {
+        boolean vr = VrBridge.isVrActive();
+        // In desktop state the arm UI must never be hidden, or the viewer would be left with no
+        // visible controls; remember the VR preference and re-apply it when VR is active again.
+        boolean effective = hidden && vr;
+        armUiHidden = effective;
+        if (vr) {
+            ClientConfig cfg = ClientConfig.get();
+            if (cfg.vrArmUiHidden != hidden) {
+                cfg.vrArmUiHidden = hidden;
+                cfg.save();
+            }
+        }
+        if (effective) {
             danmakuPanelOpen = false;
             vrSettingsOpen = false;
             if (queueOpen) closeQueueWindow();
@@ -3207,8 +3261,11 @@ public class ImmersiveScreenScreen extends Screen {
             }
 
             drawTopBar(g, mouseX, mouseY);
-            drawBottomBar(g, mouseX, mouseY);
-            if (openMenu != null) drawPopup(g, mouseX, mouseY);
+            boolean largePanel = anyModalOpen();
+            if (!largePanel) {
+                drawBottomBar(g, mouseX, mouseY);
+                if (openMenu != null) drawPopup(g, mouseX, mouseY);
+            }
             if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
             if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
             if (queueOpen) {
@@ -3231,7 +3288,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void computeVrPanel() {
         vrW = Math.min(380, Math.max(280, width - 60));
-        vrH = 176;
+        vrH = 212;
         vrX = (width - vrW) / 2;
         vrY = (height - vrH) / 2;
     }
@@ -3329,6 +3386,16 @@ public class ImmersiveScreenScreen extends Screen {
         drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
                 Component.translatable("gui.videoplayer_immersiveviewing.vr.upright"));
 
+        int moveLabelY = vrY + 148, moveRow = vrY + 160;
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move"), innerX, moveLabelY, TEXT_DIM, true);
+        drawnVrFollowButton(g, innerX, moveRow, innerW, mouseX, mouseY, cfg.vrAllowMove,
+                Component.translatable(cfg.vrAllowMove
+                        ? "gui.videoplayer_immersiveviewing.vr.allow_move.on"
+                        : "gui.videoplayer_immersiveviewing.vr.allow_move.off"));
+        if (isInside(mouseX, mouseY, innerX, moveRow, innerW, BTN)) {
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.desc"), ChatFormatting.WHITE);
+        }
+
         int cx = vrX + vrW - 22, cy = vrY + 8;
         boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
         g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
@@ -3396,6 +3463,12 @@ public class ImmersiveScreenScreen extends Screen {
         bx += bw + gap;
         if (inside(mx, my, bx, followRow, bw, BTN)) {
             VrBridge.uprightScreen();
+            return true;
+        }
+        int moveRow = vrY + 160;
+        if (inside(mx, my, innerX, moveRow, innerW, BTN)) {
+            cfg.vrAllowMove = !cfg.vrAllowMove;
+            cfg.save();
             return true;
         }
         return true;

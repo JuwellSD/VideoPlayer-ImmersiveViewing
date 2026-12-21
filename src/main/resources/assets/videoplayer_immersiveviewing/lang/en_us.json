@@ -110,5 +110,9 @@
   "gui.videoplayer_immersiveviewing.progress": "Progress",
   "gui.videoplayer_immersiveviewing.observe.release_hint_key": "Release E to return to video",
   "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q, hold 2s",
-  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "Hold E"
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "Hold E",
+  "gui.videoplayer_immersiveviewing.vr.allow_move": "Allow movement",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.on": "Allow movement: ON",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.off": "Allow movement: OFF",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR, or with WASD while holding E / observe on desktop"
 }

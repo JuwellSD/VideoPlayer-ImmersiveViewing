@@ -47,20 +47,49 @@ public final class ClientEvents {
         }
     }
 
-    /** While holding left click to observe, allow mouse look but block movement (WASD/space/shift). */
+    private static void applyMoveInput(net.minecraft.client.player.Input input, float forward, float left) {
+        input.forwardImpulse = forward;
+        input.leftImpulse = left;
+        input.up = forward > 0f;
+        input.down = forward < 0f;
+        input.left = left > 0f;
+        input.right = left < 0f;
+        input.jumping = false;
+        input.shiftKeyDown = false;
+    }
+
+    private static void clearMoveInput(net.minecraft.client.player.Input input) {
+        applyMoveInput(input, 0f, 0f);
+    }
+
+    /** Movement handling while the immersive screen owns input. */
     @SubscribeEvent
     public static void onMoveInput(net.neoforged.neoforge.client.event.MovementInputUpdateEvent event) {
         ImmersiveScreenScreen active = ClientState.activeScreen();
-        if (active == null || !active.isObservingHold()) return;
+        if (active == null || !(event.getEntity() instanceof LocalPlayer)) return;
         var input = event.getInput();
-        input.leftImpulse = 0f;
-        input.forwardImpulse = 0f;
-        input.up = false;
-        input.down = false;
-        input.left = false;
-        input.right = false;
-        input.jumping = false;
-        input.shiftKeyDown = false;
+        if (VrBridge.isVrActive()) {
+            // Vivecraft skips its own stick polling whenever a Screen is open, so drive movement
+            // ourselves from the left thumbstick when the player enabled "allow move".
+            if (active.allowsMove()) {
+                float[] mv = VrBridge.sampleMove();
+                if (mv != null && (mv[0] != 0f || mv[1] != 0f)) {
+                    applyMoveInput(input, mv[0], mv[1]);
+                } else {
+                    clearMoveInput(input);
+                }
+            } else {
+                clearMoveInput(input);
+            }
+            return;
+        }
+        if (!active.isObservingHold()) return;
+        if (active.allowsMove()) {
+            // Desktop observe hold: WASD movement is allowed when enabled.
+            applyMoveInput(input, active.moveForward(), active.moveLeft());
+        } else {
+            clearMoveInput(input);
+        }
     }
 
     /** While observing, block attacks/interactions so the player cannot break or use things. */

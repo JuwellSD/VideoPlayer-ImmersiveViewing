@@ -110,5 +110,9 @@
   "gui.videoplayer_immersiveviewing.progress": "进度",
   "gui.videoplayer_immersiveviewing.observe.release_hint_key": "松开 E 返回视频",
   "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q，需按住两秒",
-  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "按住 E"
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "按住 E",
+  "gui.videoplayer_immersiveviewing.vr.allow_move": "允许移动",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.on": "允许移动：开启",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.off": "允许移动：关闭",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "开启后，VR 中可用左摇杆移动；PC 端按住 E 或临时观测时可用 WASD 移动"
 }

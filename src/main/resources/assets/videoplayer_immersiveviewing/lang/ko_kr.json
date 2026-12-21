@@ -110,5 +110,9 @@
   "gui.videoplayer_immersiveviewing.progress": "진행",
   "gui.videoplayer_immersiveviewing.observe.release_hint_key": "E를 놓으면 영상으로 돌아갑니다",
   "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q, 2초 길게",
-  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "E 길게 누르기"
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "E 길게 누르기",
+  "gui.videoplayer_immersiveviewing.vr.allow_move": "이동 허용",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.on": "이동 허용: 켜짐",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.off": "이동 허용: 꺼짐",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "켜면 VR에서는 왼쪽 스틱으로 이동하고, PC에서는 E 또는 관찰 버튼을 누르는 동안 WASD로 이동할 수 있습니다"
 }

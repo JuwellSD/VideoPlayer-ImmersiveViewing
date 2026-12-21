@@ -27,6 +27,10 @@ public final class ClientConfig {
     public double vrSize = 1.0;
     /** Persisted VR floating-screen visibility; defaults to shown until the player hides it. */
     public boolean vrScreenHidden = false;
+    /** Persisted VR arm/hand UI visibility; only applied while VR is actually active. */
+    public boolean vrArmUiHidden = false;
+    /** VR: allow left-stick movement while watching; desktop: allow WASD while holding E / observe. */
+    public boolean vrAllowMove = false;
 
     private ClientConfig() {}
 

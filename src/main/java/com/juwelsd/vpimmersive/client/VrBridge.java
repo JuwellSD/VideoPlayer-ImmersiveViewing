@@ -112,4 +112,14 @@ public final class VrBridge {
         } catch (Throwable ignored) {
         }
     }
+
+    /** Left-stick movement while the VR screen is open: {forward, left}, or null when unavailable. */
+    public static float[] sampleMove() {
+        if (!available()) return null;
+        try {
+            return VrCompatImpl.sampleMove();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 }

@@ -110,5 +110,9 @@
   "gui.videoplayer_immersiveviewing.progress": "進行度",
   "gui.videoplayer_immersiveviewing.observe.release_hint_key": "E を離して動画に戻る",
   "gui.videoplayer_immersiveviewing.shortcut.hold.q": "Q、2秒長押し",
-  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "E を長押し"
+  "gui.videoplayer_immersiveviewing.shortcut.hold.e": "E を長押し",
+  "gui.videoplayer_immersiveviewing.vr.allow_move": "移動を許可",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.on": "移動を許可：オン",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.off": "移動を許可：オフ",
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "有効にすると、VR では左スティックで移動でき、PC では E または観測を押している間に WASD で移動できます"
 }

@@ -28,7 +28,7 @@ import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
 import org.vivecraft.client_vr.provider.ControllerType;
 import org.vivecraft.client_vr.provider.HandedKeyBinding;
 import org.vivecraft.client_vr.provider.MCVR;
-import org.vivecraft.client_vr.render.helpers.RenderHelper;
+import org.vivecraft.common.utils.MathUtils;
 
 /**
  * Vivecraft (1.21.1 NeoForge) integration: a floating stereo video screen rendered in world
@@ -48,7 +48,10 @@ final class VrCompatImpl {
     private static Matrix4f lastFollowRot;
 
     private static int dragHand = -1;
-    private static Vec3 dragLastPos;
+    private static Vec3 dragStartCtrlPos;
+    private static Matrix4f dragStartCtrlRot;
+    private static Vec3 dragStartScreenPos;
+    private static Matrix4f dragStartScreenRot;
     private static boolean warnedWorldScreen;
 
     private VrCompatImpl() {}
@@ -57,25 +60,15 @@ final class VrCompatImpl {
         return VRState.VR_RUNNING && VRClientAPI.instance().isVRActive();
     }
 
-    /** Controller that holds the hand UI: left by default, right when Vivecraft's left-handed mode is on. */
-    private static int uiHand() {
-        try {
-            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
-            if (dh != null && dh.vrSettings != null && dh.vrSettings.reverseHands) {
-                return MCVR.RIGHT_CONTROLLER;
-            }
-        } catch (Throwable ignored) {
-        }
-        return MCVR.LEFT_CONTROLLER;
-    }
-
     static void enter() {
         try {
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
             if (dh != null && dh.vrSettings != null && !savedForceGuiSet) {
                 savedForceGui = dh.vrSettings.forceGuiToHUD;
                 savedForceGuiSet = true;
-                dh.vrSettings.forceGuiToHUD = false;
+                // Let Vivecraft place the hand UI exactly like its own HUD (follows vrHudLockMode:
+                // wrist/arm, hand, head, plus hudDistance/hudScale/vrHudWristOffset and reverseHands).
+                dh.vrSettings.forceGuiToHUD = true;
             }
         } catch (Throwable ignored) {
         }
@@ -92,8 +85,7 @@ final class VrCompatImpl {
         fixedInitialized = false;
         lastFollowPos = null;
         lastFollowRot = null;
-        dragHand = -1;
-        dragLastPos = null;
+        clearDrag();
     }
 
     static void exit() {
@@ -108,31 +100,17 @@ final class VrCompatImpl {
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
+        clearDrag();
     }
 
-    /** Attach the UI Screen to the left/off-hand controller, facing the headset. */
+    /** Keep Vivecraft's HUD placement active while the immersive screen is open. */
     static void updateHandPanel() {
         if (!isVrActive()) return;
-        ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
-        if (dh == null || dh.vrPlayer == null) return;
-        VRData room = dh.vrPlayer.vrdata_room_pre;
-        if (room == null) return;
         try {
-            Vector3f ctrl = new Vector3f(room.getController(uiHand()).getPositionF());
-            Vector3f hmd = new Vector3f(room.hmd.getPositionF());
-            Vector3f towardHead = hmd.sub(ctrl, new Vector3f());
-            if (towardHead.lengthSquared() < 1.0e-5f) {
-                towardHead.set(0.0f, 0.25f, 0.25f);
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh != null && dh.vrSettings != null) {
+                dh.vrSettings.forceGuiToHUD = true;
             }
-            towardHead.normalize().mul(0.16f);
-            Vector3f panel = new Vector3f(ctrl).add(towardHead).add(0.0f, 0.04f, 0.0f);
-            Vector3f look = panel.sub(hmd, new Vector3f());
-            float len = Math.max(1.0e-4f, look.length());
-            float pitch = (float) Math.asin(Mth.clamp(look.y / len, -1.0f, 1.0f));
-            float yaw = (float) (Math.PI + Math.atan2(look.x, look.z));
-            GuiHandler.GUI_POS_ROOM = panel;
-            GuiHandler.GUI_ROTATION_ROOM = new Matrix4f().rotationY(yaw).rotateX(pitch);
-            GuiHandler.GUI_SCALE = 0.55f;
         } catch (Throwable ignored) {
         }
     }
@@ -153,40 +131,6 @@ final class VrCompatImpl {
         return new Matrix4f(data.hmd.getMatrix());
     }
 
-    private static Vector3f headUp(VRData data) {
-        return data.hmd.getMatrix().transformDirection(new Vector3f(0f, 1f, 0f), new Vector3f());
-    }
-
-    /**
-     * Rotation for a +Z-facing quad that faces the eye while using {@code upRef} as its up
-     * direction (so dragging a screen while lying down keeps it upright in the player's view).
-     */
-    private static Matrix4f faceRotationWithUp(Vec3 eye, Vec3 screen, Vector3f upRef) {
-        double lx = eye.x - screen.x;
-        double ly = eye.y - screen.y;
-        double lz = eye.z - screen.z;
-        double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
-        if (len < 1.0e-5) return new Matrix4f();
-        Vector3f z = new Vector3f((float) (lx / len), (float) (ly / len), (float) (lz / len));
-        Vector3f up = new Vector3f(upRef);
-        if (up.lengthSquared() < 1.0e-8) up.set(0f, 1f, 0f);
-        up.normalize();
-        Vector3f x = new Vector3f(up).cross(z, new Vector3f());
-        if (x.lengthSquared() < 1.0e-6) {
-            x.set(0f, 1f, 0f).cross(z, new Vector3f());
-            if (x.lengthSquared() < 1.0e-6) {
-                return worldUprightRotation(eye, screen);
-            }
-        }
-        x.normalize();
-        Vector3f y = new Vector3f(z).cross(x, new Vector3f()).normalize();
-        Matrix4f m = new Matrix4f();
-        m.m00(x.x).m01(y.x).m02(z.x);
-        m.m10(x.y).m11(y.y).m12(z.y);
-        m.m20(x.z).m21(y.z).m22(z.z);
-        return m;
-    }
-
     private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
         Vec3 hp = data.hmd.getPosition();
         Vector3f dir = new Vector3f(data.hmd.getDirection());
@@ -205,8 +149,7 @@ final class VrCompatImpl {
         fixedPos = p[0];
         fixedRot = r[0];
         fixedInitialized = true;
-        dragHand = -1;
-        dragLastPos = null;
+        clearDrag();
     }
 
     private static void resolveTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
@@ -225,8 +168,7 @@ final class VrCompatImpl {
     static void onFollowChanged(boolean follow) {
         if (follow) {
             fixedInitialized = false;
-            dragHand = -1;
-            dragLastPos = null;
+            clearDrag();
         } else {
             captureFixed();
         }
@@ -293,8 +235,7 @@ final class VrCompatImpl {
             fixedPos = pos;
             fixedRot = worldUprightRotation(data.hmd.getPosition(), pos);
             fixedInitialized = true;
-            dragHand = -1;
-            dragLastPos = null;
+            clearDrag();
             if (cfg.vrFollow) {
                 cfg.vrFollow = false;
                 cfg.save();
@@ -303,7 +244,12 @@ final class VrCompatImpl {
         }
     }
 
-    /** While not following, holding either controller's grip moves the fixed screen; it keeps facing the player while moved. */
+    /**
+     * While not following, holding either controller's grip makes the fixed screen a rigid
+     * child of that controller: the screen keeps the same offset from the controller it had
+     * when grabbed and copies the controller's full position + rotation deltas 1:1 (including
+     * roll/pitch), so it never flips when pulled closer and no longer faces the player.
+     */
     static void updateGripDrag() {
         if (!isVrActive()) return;
         ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
@@ -312,8 +258,7 @@ final class VrCompatImpl {
         if (data == null) return;
         ClientConfig cfg = ClientConfig.get();
         if (cfg.vrFollow) {
-            dragHand = -1;
-            dragLastPos = null;
+            clearDrag();
             return;
         }
         if (!fixedInitialized || fixedPos == null || fixedRot == null) return;
@@ -327,39 +272,76 @@ final class VrCompatImpl {
         if (dragHand >= 0) {
             boolean stillDown = dragHand == MCVR.LEFT_CONTROLLER ? leftDown : rightDown;
             if (!stillDown) {
-                // Keep the last facing rotation when released.
-                dragHand = -1;
-                dragLastPos = null;
+                // Keep the rigidly reached pose when released.
+                clearDrag();
                 return;
             }
-            applyDrag(data, dragHand);
+            applyRigidGrip(data, dragHand);
             return;
         }
         if (screenHidden || (!leftDown && !rightDown)) return;
         dragHand = leftDown ? MCVR.LEFT_CONTROLLER : MCVR.RIGHT_CONTROLLER;
-        dragLastPos = RenderHelper.getControllerRenderPos(dragHand);
-        fixedRot = faceRotationWithUp(data.hmd.getPosition(), fixedPos, headUp(data));
-        applyDrag(data, dragHand);
+        VRData.VRDevicePose pose = data.getController(dragHand);
+        dragStartCtrlPos = pose.getPosition();
+        dragStartCtrlRot = rotationOf(pose.getMatrix());
+        dragStartScreenPos = fixedPos;
+        dragStartScreenRot = new Matrix4f(fixedRot);
     }
 
-    private static void applyDrag(VRData data, int hand) {
-        Vec3 cur = RenderHelper.getControllerRenderPos(hand);
-        if (dragLastPos != null) {
-            Vec3 delta = cur.subtract(dragLastPos);
-            if (delta.lengthSqr() > 1.0e-10) {
-                Vec3 moved = fixedPos.add(delta);
-                Vec3 hmd = data.hmd.getPosition();
-                Vec3 fromHead = moved.subtract(hmd);
-                double dist = fromHead.length();
-                double minDist = 0.5;
-                if (dist < minDist && dist > 1.0e-5) {
-                    moved = hmd.add(fromHead.scale(minDist / dist));
-                }
-                fixedPos = moved;
+    private static void clearDrag() {
+        dragHand = -1;
+        dragStartCtrlPos = null;
+        dragStartCtrlRot = null;
+        dragStartScreenPos = null;
+        dragStartScreenRot = null;
+    }
+
+    private static Matrix4f rotationOf(Matrix4f m) {
+        return new Matrix4f().set3x3(m);
+    }
+
+    private static void applyRigidGrip(VRData data, int hand) {
+        if (dragStartCtrlPos == null || dragStartCtrlRot == null
+                || dragStartScreenPos == null || dragStartScreenRot == null) return;
+        VRData.VRDevicePose pose = data.getController(hand);
+        Vec3 curCtrlPos = pose.getPosition();
+        Matrix4f curCtrlRot = rotationOf(pose.getMatrix());
+        Matrix4f deltaRot = new Matrix4f(curCtrlRot).mul(new Matrix4f(dragStartCtrlRot).invert());
+        Vector3f offset = new Vector3f(
+                (float) (dragStartScreenPos.x - dragStartCtrlPos.x),
+                (float) (dragStartScreenPos.y - dragStartCtrlPos.y),
+                (float) (dragStartScreenPos.z - dragStartCtrlPos.z));
+        deltaRot.transformDirection(offset);
+        fixedPos = curCtrlPos.add(offset.x, offset.y, offset.z);
+        fixedRot = new Matrix4f(deltaRot).mul(dragStartScreenRot);
+    }
+
+    /**
+     * Left-thumbstick movement for use while the immersive Screen owns the GUI (Vivecraft skips
+     * its normal stick polling whenever a Screen is open). Returns {forward, left} or null.
+     */
+    static float[] sampleMove() {
+        try {
+            if (!isVrActive()) return null;
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vr == null || dh.vrSettings == null) return null;
+            var action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveStrafe);
+            if (action == null) return null;
+            ControllerType prev = action.getCurrentHand();
+            action.setCurrentHand(ControllerType.LEFT);
+            var axis = action.getAxis2D(false);
+            if (prev != null) action.setCurrentHand(prev);
+            float x = MathUtils.applyDeadzone(axis.x(), 0.05f);
+            float y = MathUtils.applyDeadzone(axis.y(), 0.05f);
+            if (!dh.vrSettings.analogMovement) {
+                var digital = MathUtils.toDigital(new org.joml.Vector2f(x, y), dh.vrSettings.digitalMovementDeadzone);
+                x = digital.x;
+                y = digital.y;
             }
+            return new float[]{y, -x};
+        } catch (Throwable t) {
+            return null;
         }
-        dragLastPos = cur;
-        fixedRot = faceRotationWithUp(data.hmd.getPosition(), fixedPos, headUp(data));
     }
 
     /** Called on RenderLevelStageEvent.AFTER_PARTICLES for every VR eye pass. */
