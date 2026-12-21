@@ -438,6 +438,8 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean qualityPanelOpen = false;
     private int qualityW, qualityH, qualityX, qualityY;
     private final List<PopupRow> qualityRows = new ArrayList<>();
+    private int chatKeySel = -1;
+    private int qualityKeySel = -1;
     private static TextureTarget chatTarget;
 
     private record ChatEntry(Component text, boolean system, long addedNanos) {}
@@ -626,6 +628,8 @@ public class ImmersiveScreenScreen extends Screen {
             if (!isKeyRepeat(keyCode)) qualityPanelOpen = false;
             return true;
         }
+        if (chatPanelOpen && handleChatPanelKey(keyCode)) return true;
+        if (qualityPanelOpen && handleQualityPanelKey(keyCode)) return true;
         // 5. Modals open: only allow ESC (handled above) and block other shortcuts
         if (anyModalOpen()) return super.keyPressed(keyCode, scanCode, modifiers);
 
@@ -796,6 +800,7 @@ public class ImmersiveScreenScreen extends Screen {
         vrSettingsOpen = false;
         if (queueOpen) closeQueueWindow();
         chatPanelOpen = true;
+        chatKeySel = Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3);
         computeChatPanel();
     }
 
@@ -3701,7 +3706,7 @@ public class ImmersiveScreenScreen extends Screen {
         };
         for (int i = 0; i < typeKeys.length; i++) {
             drawChatOptionRow(g, innerX, chatTypeRowY() + i * 20, innerW, mouseX, mouseY,
-                    cfg.chatDisplayMode == i, Component.translatable(typeKeys[i]));
+                    cfg.chatDisplayMode == i, chatKeySel == i, Component.translatable(typeKeys[i]));
         }
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 134, TEXT_DIM, true);
         String[] lenKeys = {
@@ -3712,7 +3717,7 @@ public class ImmersiveScreenScreen extends Screen {
         };
         for (int i = 0; i < lenKeys.length; i++) {
             drawChatOptionRow(g, innerX, chatLengthRowY() + i * 20, innerW, mouseX, mouseY,
-                    cfg.chatDisplayLength == i, Component.translatable(lenKeys[i]));
+                    cfg.chatDisplayLength == i, chatKeySel == 4 + i, Component.translatable(lenKeys[i]));
         }
 
         int cx = chatX + chatW - 22, cy = chatY + 8;
@@ -3721,11 +3726,31 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawChatOptionRow(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
-                                   boolean selected, Component label) {
+                                   boolean selected, boolean keySelected, Component label) {
         boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
-        if (hover) g.fill(x, y, x + w, y + BTN, SELECTED_BG);
+        if (hover || keySelected) g.fill(x, y, x + w, y + BTN, SELECTED_BG);
+        if (keySelected) g.renderOutline(x, y, w, BTN, ACCENT);
         drawRadio(g, x + 6, y + (BTN - 10) / 2, selected, false);
         g.drawString(font, label, x + 22, y + 5, selected ? ACCENT : TEXT, true);
+    }
+
+    private boolean handleChatPanelKey(int keyCode) {
+        if (keyCode == 264 || keyCode == 265) { // DOWN / UP
+            if (isKeyRepeat(keyCode)) return true;
+            int step = keyCode == 264 ? 1 : -1;
+            chatKeySel = Math.floorMod((chatKeySel < 0 ? 0 : chatKeySel) + step, 8);
+            return true;
+        }
+        if (keyCode == 257 || keyCode == 335) { // ENTER / KP_ENTER
+            if (isKeyRepeat(keyCode)) return true;
+            if (chatKeySel < 0) chatKeySel = Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3);
+            ClientConfig cfg = ClientConfig.get();
+            if (chatKeySel < 4) cfg.chatDisplayMode = chatKeySel;
+            else cfg.chatDisplayLength = chatKeySel - 4;
+            cfg.save();
+            return true;
+        }
+        return false;
     }
 
     private boolean handleChatPanelClick(double mx, double my, int button) {
@@ -3744,6 +3769,7 @@ public class ImmersiveScreenScreen extends Screen {
         for (int i = 0; i < 4; i++) {
             if (inside(mx, my, innerX, chatTypeRowY() + i * 20, innerW, BTN)) {
                 cfg.chatDisplayMode = i;
+                chatKeySel = i;
                 cfg.save();
                 return true;
             }
@@ -3751,6 +3777,7 @@ public class ImmersiveScreenScreen extends Screen {
         for (int i = 0; i < 4; i++) {
             if (inside(mx, my, innerX, chatLengthRowY() + i * 20, innerW, BTN)) {
                 cfg.chatDisplayLength = i;
+                chatKeySel = 4 + i;
                 cfg.save();
                 return true;
             }
@@ -3792,6 +3819,18 @@ public class ImmersiveScreenScreen extends Screen {
         if (queueOpen) closeQueueWindow();
         qualityPanelOpen = true;
         qualityRows.clear();
+        List<MenuItem> items = menuItems("quality");
+        qualityKeySel = -1;
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem it = items.get(i);
+            if (it.kind() == MenuItem.OPTION && it.selected() && !it.disabled()) { qualityKeySel = i; break; }
+        }
+        if (qualityKeySel < 0) {
+            for (int i = 0; i < items.size(); i++) {
+                MenuItem it = items.get(i);
+                if (it.kind() == MenuItem.OPTION && !it.disabled()) { qualityKeySel = i; break; }
+            }
+        }
         computeQualityPanel();
     }
 
@@ -3817,9 +3856,11 @@ public class ImmersiveScreenScreen extends Screen {
                 case MenuItem.SPACER -> cy += 6;
                 default -> {
                     boolean hover = inside(mouseX, mouseY, innerX, cy, innerW, 18);
-                    if (hover && !item.disabled()) g.fill(innerX, cy, innerX + innerW, cy + 18, SELECTED_BG);
+                    boolean keySel = qualityKeySel == i;
+                    if ((hover || keySel) && !item.disabled()) g.fill(innerX, cy, innerX + innerW, cy + 18, SELECTED_BG);
+                    if (keySel && !item.disabled()) g.renderOutline(innerX, cy, innerW, 18, ACCENT);
                     drawRadio(g, innerX + 6, cy + 4, item.selected(), item.disabled());
-                    int color = item.disabled() ? LOCKED : (item.selected() ? ACCENT : TEXT);
+                    int color = item.disabled() ? LOCKED : (item.selected() || keySel ? ACCENT : TEXT);
                     g.drawString(font, item.label(), innerX + 22, cy + 5, color, true);
                     qualityRows.add(new PopupRow(innerX, cy, innerW, 18, i, item.action()));
                     cy += 18;
@@ -3829,6 +3870,35 @@ public class ImmersiveScreenScreen extends Screen {
         int cx = qualityX + qualityW - 22, cyx = qualityY + 8;
         boolean xHover = isInside(mouseX, mouseY, cx, cyx, 14, 14);
         g.drawString(font, "X", cx + 2, cyx + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private boolean handleQualityPanelKey(int keyCode) {
+        List<MenuItem> items = menuItems("quality");
+        List<Integer> selectable = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem it = items.get(i);
+            if (it.kind() == MenuItem.OPTION && !it.disabled()) selectable.add(i);
+        }
+        if (keyCode == 264 || keyCode == 265) { // DOWN / UP
+            if (isKeyRepeat(keyCode)) return true;
+            if (selectable.isEmpty()) return true;
+            int pos = selectable.indexOf(qualityKeySel);
+            int next = pos < 0 ? (keyCode == 264 ? 0 : selectable.size() - 1)
+                    : Math.floorMod(pos + (keyCode == 264 ? 1 : -1), selectable.size());
+            qualityKeySel = selectable.get(next);
+            return true;
+        }
+        if (keyCode == 257 || keyCode == 335) { // ENTER / KP_ENTER
+            if (isKeyRepeat(keyCode)) return true;
+            if (selectable.isEmpty()) return true;
+            int idx = selectable.contains(qualityKeySel) ? qualityKeySel : selectable.get(0);
+            MenuItem it = items.get(idx);
+            qualityPanelOpen = false;
+            qualityRows.clear();
+            onMenuClick("quality", idx, it.action());
+            return true;
+        }
+        return false;
     }
 
     private boolean handleQualityPanelClick(double mx, double my, int button) {
