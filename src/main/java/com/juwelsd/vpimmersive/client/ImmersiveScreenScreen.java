@@ -376,6 +376,8 @@ public class ImmersiveScreenScreen extends Screen {
     /** Q hold-to-unlock tracking. */
     private long lockHoldStartNanos;
     private boolean lockHoldActive;
+    /** Physical Q key state, so key-repeat events after a hold-unlock do not instantly re-lock. */
+    private boolean lockQHeld;
     /** E hold-to-observe via keyboard. */
     private boolean observeKeyHeld;
     private boolean observeByMouse;
@@ -530,15 +532,17 @@ public class ImmersiveScreenScreen extends Screen {
 
         // 6. Hold-to-unlock Q
         if (keyCode == 81) { // Q
-            if (globalLocked) {
-                if (!lockHoldActive) {
+            if (!lockQHeld) {
+                // First press only: key-repeat events while held are ignored.
+                lockQHeld = true;
+                if (globalLocked) {
                     lockHoldActive = true;
                     lockHoldStartNanos = System.nanoTime();
+                } else {
+                    // Instant re-lock on a fresh tap while unlocked.
+                    globalLocked = true;
+                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.locked").getString());
                 }
-            } else {
-                // Instant re-lock
-                globalLocked = true;
-                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.locked").getString());
             }
             return true;
         }
@@ -630,6 +634,7 @@ public class ImmersiveScreenScreen extends Screen {
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 81) {
             // Releasing early cancels the ring; full 2-second hold already unlocks in render().
+            lockQHeld = false;
             lockHoldActive = false;
             return true;
         }
@@ -955,28 +960,33 @@ public class ImmersiveScreenScreen extends Screen {
         if (!lockHoldActive || !globalLocked) return;
         int x = lockButtonX(), y = 10;
         float progress = Mth.clamp((now - lockHoldStartNanos) / 2_000_000_000f, 0f, 1f);
+        // Standalone button (independent of the toolbar fade state).
         drawButtonBox(g, x, y, BTN, true, 0xFF2A2F3A);
         drawIconLock(g, x, y, ACCENT);
-        // perimeter progress: 4 sides clockwise starting top-left
-        int per = BTN * 4;
+        // Progress ring drawn OUTSIDE the button so it never blends into the button border:
+        // 2px thick, starts at the top-left corner and travels clockwise around the button.
+        int pad = 3;
+        int rx = x - pad, ry = y - pad, size = BTN + pad * 2;
+        int thick = 2;
+        int per = size * 4 - thick * 4;
         int target = Math.round(per * progress);
         int remaining = target;
-        int lx = x, ly = y, size = BTN;
         // top edge left->right
-        int len = Math.min(remaining, size);
-        if (len > 0) g.fill(lx, ly, lx + len, ly + 1, LOCK_RING);
+        int seg = size - thick;
+        int len = Math.min(remaining, seg);
+        if (len > 0) g.fill(rx + thick, ry, rx + thick + len, ry + thick, LOCK_RING);
         remaining -= len;
         // right edge top->bottom
-        len = Math.min(remaining, size);
-        if (len > 0) g.fill(lx + size - 1, ly, lx + size, ly + len, LOCK_RING);
+        len = Math.min(Math.max(remaining, 0), seg);
+        if (len > 0) g.fill(rx + size - thick, ry + thick, rx + size, ry + thick + len, LOCK_RING);
         remaining -= len;
         // bottom edge right->left
-        len = Math.min(remaining, size);
-        if (len > 0) g.fill(lx + size - len, ly + size - 1, lx + size, ly + size, LOCK_RING);
+        len = Math.min(Math.max(remaining, 0), seg);
+        if (len > 0) g.fill(rx + size - thick - len, ry + size - thick, rx + size - thick, ry + size, LOCK_RING);
         remaining -= len;
         // left edge bottom->top
-        len = Math.min(remaining, size);
-        if (len > 0) g.fill(lx, ly + size - len, lx + 1, ly + size, LOCK_RING);
+        len = Math.min(Math.max(remaining, 0), seg);
+        if (len > 0) g.fill(rx, ry + size - thick - len, rx + thick, ry + size - thick, LOCK_RING);
     }
 
     /** Progress this client should show when resuming the given playback. */
@@ -1244,6 +1254,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (lockHoldActive && globalLocked && now - lockHoldStartNanos >= 2_000_000_000L) {
             lockHoldActive = false;
             globalLocked = false;
+            // lockQHeld stays true until the physical key is released, preventing instant re-lock from key repeat.
             setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
         }
         boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow || seekHold || observeKeyHeld);
