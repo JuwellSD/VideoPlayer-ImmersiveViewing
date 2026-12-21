@@ -97,6 +97,14 @@ public final class VrBridge {
         }
     }
 
+    public static void syncFixedDistance() {
+        if (!available()) return;
+        try {
+            VrCompatImpl.syncFixedDistance();
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void updateGripDrag() {
         if (!available()) return;
         try {

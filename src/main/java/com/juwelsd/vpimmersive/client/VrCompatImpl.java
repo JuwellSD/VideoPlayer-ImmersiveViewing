@@ -57,6 +57,18 @@ final class VrCompatImpl {
         return VRState.VR_RUNNING && VRClientAPI.instance().isVRActive();
     }
 
+    /** Controller that holds the hand UI: left by default, right when Vivecraft's left-handed mode is on. */
+    private static int uiHand() {
+        try {
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh != null && dh.vrSettings != null && dh.vrSettings.reverseHands) {
+                return MCVR.RIGHT_CONTROLLER;
+            }
+        } catch (Throwable ignored) {
+        }
+        return MCVR.LEFT_CONTROLLER;
+    }
+
     static void enter() {
         try {
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
@@ -106,7 +118,7 @@ final class VrCompatImpl {
         VRData room = dh.vrPlayer.vrdata_room_pre;
         if (room == null) return;
         try {
-            Vector3f ctrl = new Vector3f(room.getController(MCVR.LEFT_CONTROLLER).getPositionF());
+            Vector3f ctrl = new Vector3f(room.getController(uiHand()).getPositionF());
             Vector3f hmd = new Vector3f(room.hmd.getPositionF());
             Vector3f towardHead = hmd.sub(ctrl, new Vector3f());
             if (towardHead.lengthSquared() < 1.0e-5f) {
@@ -217,6 +229,24 @@ final class VrCompatImpl {
             dragLastPos = null;
         } else {
             captureFixed();
+        }
+    }
+
+    /** In fixed mode, dragging the distance slider pushes/pulls the screen along its current direction. */
+    static void syncFixedDistance() {
+        try {
+            if (ClientConfig.get().vrFollow) return;
+            if (!fixedInitialized || fixedPos == null) return;
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vrPlayer == null || dh.vrPlayer.vrdata_world_render == null) return;
+            VRData data = dh.vrPlayer.vrdata_world_render;
+            Vec3 hmd = data.hmd.getPosition();
+            Vec3 dir = fixedPos.subtract(hmd);
+            double len = dir.length();
+            if (len < 1.0e-5) return;
+            double dist = Math.max(0.5, ClientConfig.get().vrDistance) * data.worldScale;
+            fixedPos = hmd.add(dir.scale(dist / len));
+        } catch (Throwable ignored) {
         }
     }
 

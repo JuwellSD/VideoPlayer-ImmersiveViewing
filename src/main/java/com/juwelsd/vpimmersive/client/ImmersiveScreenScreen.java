@@ -364,6 +364,9 @@ public class ImmersiveScreenScreen extends Screen {
     /** True once the screen moved on to another playback while we were paused: show placeholder and stay at the start. */
     private static boolean localPauseStale;
     private static boolean localPauseSeekPending;
+    /** Transient "resumed at global position" notice after pressing play. */
+    private static String pauseNoticeText;
+    private static long pauseNoticeUntilNanos;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -536,11 +539,11 @@ public class ImmersiveScreenScreen extends Screen {
         // Resume whichever player we paused (the screen may now have loaded a different playback).
         IVideoPlayer resumePlayer = pausedOne != null ? pausedOne : player;
         if (resumePlayer == null) return;
+        long synced = playback != null ? syncedProgress(playback, resumePlayer) : 0L;
         // Resync this client to the screen's current video: if the original video already ended and the
         // screen started something else, jump to the start of the new video just like a fresh viewer.
         try {
             if (playback != null && resumePlayer.canSetProgress()) {
-                long synced = syncedProgress(playback, resumePlayer);
                 // Seek only this client's decoder; the screen's global clock stays untouched.
                 resumePlayer.setProgress(synced);
                 playback.setProgress(synced);
@@ -551,6 +554,56 @@ public class ImmersiveScreenScreen extends Screen {
             resumePlayer.pause(false);
         } catch (Throwable ignored) {
         }
+        pauseNoticeText = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.resumed",
+                String.valueOf(synced / 60000L), String.valueOf((synced / 1000L) % 60L)).getString();
+        pauseNoticeUntilNanos = System.nanoTime() + 4_000_000_000L;
+    }
+
+    /** Current global playback position of the screen (keeps ticking while this client is locally paused). */
+    private static long globalScreenProgress(ClientVideoScreen playback) {
+        if (playback == null) return 0L;
+        long total = 0L;
+        try {
+            if (playback.player != null) total = Math.max(0L, playback.player.getTotalProgress());
+        } catch (Throwable ignored) {
+        }
+        long p;
+        if (playback.getStartTime() > 0) {
+            p = System.currentTimeMillis() - playback.getStartTime();
+        } else {
+            p = 0L;
+            try {
+                if (playback.player != null) p = Math.max(0L, playback.player.getProgress());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (total > 0) p = Math.min(p, total);
+        return Math.max(0L, p);
+    }
+
+    /** Constant status line shown under the top bar while paused / right after resuming. */
+    private void drawPauseStatus(GuiGraphics g) {
+        String text = null;
+        int color = ACCENT;
+        if (localPaused || isLocalPausedScreen(target)) {
+            ClientVideoScreen playback = target != null ? target.getScreen() : null;
+            long p = globalScreenProgress(playback);
+            text = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.current",
+                    String.valueOf(p / 60000L), String.valueOf((p / 1000L) % 60L)).getString();
+            color = ACCENT;
+        } else if (pauseNoticeText != null && System.nanoTime() < pauseNoticeUntilNanos) {
+            text = pauseNoticeText;
+            color = 0xFF7CFF8A;
+        } else if (pauseNoticeText != null) {
+            pauseNoticeText = null;
+        }
+        if (text == null || text.isEmpty()) return;
+        int tw = font.width(text);
+        int cx = width / 2;
+        int y = TOP_BAR_H + 4;
+        int pad = 5;
+        g.fill(cx - tw / 2 - pad, y - 3, cx + tw / 2 + pad, y + font.lineHeight + 2, 0xB0101520);
+        g.drawCenteredString(font, text, cx, y, color);
     }
 
     /** Progress this client should show when resuming the given playback. */
@@ -812,6 +865,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // ---- video + overlays
         drawVideo(g);
+        drawPauseStatus(g);
 
         if (fade > 0.02f && !modalOpen) {
             drawTopBar(g, mouseX, mouseY);
@@ -2652,6 +2706,7 @@ public class ImmersiveScreenScreen extends Screen {
             if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
             drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
             if ("vr_hide".equals(openMenu)) drawPopup(g, mouseX, mouseY);
+            drawPauseStatus(g);
             drawTooltip(g, mouseX, mouseY);
         } else {
             // dark panel background for the hand-attached UI
@@ -2672,6 +2727,7 @@ public class ImmersiveScreenScreen extends Screen {
                 drawQueueWindow(g, mouseX, mouseY);
                 super.render(g, mouseX, mouseY, partialTick);
             }
+            drawPauseStatus(g);
             drawTooltip(g, mouseX, mouseY);
         }
 
@@ -2716,6 +2772,7 @@ public class ImmersiveScreenScreen extends Screen {
         ClientConfig cfg = ClientConfig.get();
         if ("distance".equals(which)) {
             cfg.vrDistance = vrSliderToDistance(v);
+            VrBridge.syncFixedDistance();
         } else {
             cfg.vrSize = vrSliderToSize(v);
         }
@@ -2726,8 +2783,12 @@ public class ImmersiveScreenScreen extends Screen {
         if (vrSliderDrag.equals(which)) {
             float r = Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f);
             sliderValue = Math.round(r * 100f);
-            if ("distance".equals(which)) ClientConfig.get().vrDistance = vrSliderToDistance(sliderValue);
-            else ClientConfig.get().vrSize = vrSliderToSize(sliderValue);
+            if ("distance".equals(which)) {
+                ClientConfig.get().vrDistance = vrSliderToDistance(sliderValue);
+                VrBridge.syncFixedDistance();
+            } else {
+                ClientConfig.get().vrSize = vrSliderToSize(sliderValue);
+            }
         }
         drawButtonBox(g, x, y, w, hover, NODE_BODY);
         int trackX = x + 4, trackY = y + BTN - 6, trackW = w - 8;

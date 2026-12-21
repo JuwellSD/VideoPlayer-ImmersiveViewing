@@ -92,5 +92,7 @@
   "gui.videoplayer_immersiveviewing.pause": "暫停客端之片",
   "gui.videoplayer_immersiveviewing.pause.warn1": "慎之：此鈕非真停片也",
   "gui.videoplayer_immersiveviewing.pause.desc": "點之則本地暫停片之播，然不礙他客所見此幕之進，他客所見片中猶續播，不為汝停所動；汝復播則續之且自同其進，若汝與眾人觀片而離用此停鈕，",
-  "gui.videoplayer_immersiveviewing.pause.warn2": "此舉恐使汝復播後失片中甚多之內容"
+  "gui.videoplayer_immersiveviewing.pause.warn2": "此舉恐使汝復播後失片中甚多之內容",
+  "gui.videoplayer_immersiveviewing.pause.status.current": "今全幕已播至 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已復至今全幕所播之 %s 分 %s 秒"
 }

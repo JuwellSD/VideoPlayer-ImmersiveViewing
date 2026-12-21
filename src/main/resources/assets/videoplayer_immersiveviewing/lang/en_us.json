@@ -92,5 +92,7 @@
   "gui.videoplayer_immersiveviewing.pause": "Pause Client Video",
   "gui.videoplayer_immersiveviewing.pause.warn1": "Note: This button is not a real video pause",
   "gui.videoplayer_immersiveviewing.pause.desc": "Clicking pauses playback locally without affecting the screen's progress for other players. Other players will still see the video continue playing, unaffected by your pause. When you resume, playback continues and automatically syncs progress. If you leave while watching with others and use this pause button,",
-  "gui.videoplayer_immersiveviewing.pause.warn2": "this may cause you to miss a significant portion of the video after resuming"
+  "gui.videoplayer_immersiveviewing.pause.warn2": "this may cause you to miss a significant portion of the video after resuming",
+  "gui.videoplayer_immersiveviewing.pause.status.current": "Current global screen position: %s min %s s",
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "Resumed to current global screen position: %s min %s s"
 }

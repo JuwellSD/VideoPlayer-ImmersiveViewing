@@ -92,5 +92,7 @@
   "gui.videoplayer_immersiveviewing.pause": "暂停客户端视频",
   "gui.videoplayer_immersiveviewing.pause.warn1": "注意：此按键并非真正意义上的暂停视频",
   "gui.videoplayer_immersiveviewing.pause.desc": "点击后本地将暂停视频的播放，但不影响该屏幕在其它玩家眼里的播放进度，在其它玩家眼里该视频依然继续播放，不受你使用暂停的影响，在你重新播放后会继续播放并自动同步进度，若你正在和其他人观看视频后离开使用该暂停键，",
-  "gui.videoplayer_immersiveviewing.pause.warn2": "此操作可能会导致你在重新播放后错过相当一部分的视频内容"
+  "gui.videoplayer_immersiveviewing.pause.warn2": "此操作可能会导致你在重新播放后错过相当一部分的视频内容",
+  "gui.videoplayer_immersiveviewing.pause.status.current": "当前全局屏幕已播到 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已恢复到当前全局屏幕播放的 %s 分 %s 秒"
 }

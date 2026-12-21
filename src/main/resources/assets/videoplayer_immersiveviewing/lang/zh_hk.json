@@ -92,5 +92,7 @@
   "gui.videoplayer_immersiveviewing.pause": "暫停客戶端影片",
   "gui.videoplayer_immersiveviewing.pause.warn1": "注意：此按鍵並非真正意義上的暫停影片",
   "gui.videoplayer_immersiveviewing.pause.desc": "點擊後本地將暫停影片的播放，但不影響該螢幕在其它玩家眼裡的播放進度，在其它玩家眼裡該影片依然繼續播放，不受你使用暫停的影響，在你重新播放後會繼續播放並自動同步進度，若你正在和其他人觀看影片後離開使用該暫停鍵，",
-  "gui.videoplayer_immersiveviewing.pause.warn2": "此操作可能會導致你在重新播放後錯過相當一部分的影片內容"
+  "gui.videoplayer_immersiveviewing.pause.warn2": "此操作可能會導致你在重新播放後錯過相當一部分的影片內容",
+  "gui.videoplayer_immersiveviewing.pause.status.current": "當前全局屏幕已播到 %s 分 %s 秒",
+  "gui.videoplayer_immersiveviewing.pause.status.resumed": "已恢復到當前全局屏幕播放的 %s 分 %s 秒"
 }
