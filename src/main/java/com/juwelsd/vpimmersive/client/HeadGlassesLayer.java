@@ -9,22 +9,15 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Renders the Immersive Viewing glasses on a player's head using the Blockbench model
- * (display.head transform in immersive_glasses_3d.json controls position/rotation/scale).
+ * Renders the Immersive Viewing glasses on a player's head through the normal item renderer,
+ * so the Blockbench model's display.head transform (translation/rotation/scale) applies.
  */
 public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
-    private static final ResourceLocation MODEL_ID =
-            ResourceLocation.fromNamespaceAndPath("videoplayer_immersiveviewing", "immersive_glasses_3d");
-    private static final ModelResourceLocation HEAD_MODEL = ModelResourceLocation.inventory(MODEL_ID);
-
     public HeadGlassesLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
         super(parent);
     }
@@ -35,11 +28,12 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         ItemStack glasses = glassesOn(player);
         if (glasses.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
-        BakedModel model = mc.getModelManager().getModel(HEAD_MODEL);
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
-        mc.getItemRenderer().render(glasses, ItemDisplayContext.HEAD, false, pose, buffer, packedLight,
-                OverlayTexture.NO_OVERLAY, model);
+        // Use the item model resolved from the stack (models/item/immersive_glasses.json -> parent 3D model).
+        // ItemRenderer applies display.head from the model JSON; no extra scale/offset here.
+        mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.HEAD, packedLight,
+                OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
         pose.popPose();
     }
 
