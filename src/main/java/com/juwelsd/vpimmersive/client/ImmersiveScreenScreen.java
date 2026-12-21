@@ -290,17 +290,17 @@ public class ImmersiveScreenScreen extends Screen {
             "..................",
             "..................",
             "..................",
-            ".....##########...",
-            "....############..",
-            "....#..........#..",
-            "....#..........#..",
-            "....#..........#..",
-            "....#..........#..",
-            "....############..",
-            "....############..",
-            "....###...........",
-            "....##............",
-            "....#.............",
+            "..................",
+            "..................",
+            ".....########.....",
+            "....##########....",
+            "....##########....",
+            "....##.#.#..##....",
+            "....##########....",
+            ".....########.....",
+            "......#...........",
+            ".....#............",
+            "..................",
             "..................",
             "..................",
             "..................",
@@ -433,6 +433,8 @@ public class ImmersiveScreenScreen extends Screen {
     private static final int CHAT_MAX_WIDTH = 320;
     private static final int CHAT_MAX_ENTRIES = 200;
     private final List<ChatEntry> chatEntries = new ArrayList<>();
+    private boolean chatPanelOpen = false;
+    private int chatW, chatH, chatX, chatY;
     private static TextureTarget chatTarget;
 
     private record ChatEntry(Component text, boolean system, long addedNanos) {}
@@ -545,7 +547,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** True while some modal window owns the input. */
     private boolean anyModalOpen() {
-        return danmakuPanelOpen || vrSettingsOpen || queueOpen;
+        return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen;
     }
 
     private boolean popupKeyboardActive() {
@@ -581,6 +583,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             if (danmakuPanelOpen) { danmakuPanelOpen = false; return true; }
             if (vrSettingsOpen) { vrSettingsOpen = false; return true; }
+            if (chatPanelOpen) { chatPanelOpen = false; return true; }
             if (openMenu != null) { closePopup(); return true; }
             if (observeKeyHeld) { stopObserveKey(); return true; }
             cancelPendingSeek();
@@ -608,6 +611,11 @@ public class ImmersiveScreenScreen extends Screen {
         // 4. While observing (holding E or the observe button), all other shortcuts are ignored.
         // WASD is still tracked above for observe-mode walking.
         if (observingHold) {
+            return true;
+        }
+        // Closing the chat settings modal with T works even though it is a modal.
+        if (keyCode == 84 && chatPanelOpen) {
+            if (!isKeyRepeat(keyCode)) chatPanelOpen = false;
             return true;
         }
         // 5. Modals open: only allow ESC (handled above) and block other shortcuts
@@ -660,7 +668,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             case 84 -> { // T: chat display settings
-                if (!isKeyRepeat(keyCode)) toggleShortcutPopup("chat");
+                if (!isKeyRepeat(keyCode)) toggleChatPanel();
                 return true;
             }
             case 265 -> { // UP: volume +5
@@ -762,14 +770,25 @@ public class ImmersiveScreenScreen extends Screen {
         openMenu = id;
         popupKeyMode = true;
         popupKeyIndex = -1;
-        if ("chat".equals(id)) {
-            popupX = Math.max(4, chatButtonX() - 30);
-            popupY = TOP_BAR_H + 6;
-        } else {
-            int top = height - BOTTOM_BAR_H;
-            popupX = Math.max(4, Math.min(width - 160, iconX(id)));
-            popupY = top - 90;
+        int top = height - BOTTOM_BAR_H;
+        popupX = Math.max(4, Math.min(width - 160, iconX(id)));
+        popupY = top - 90;
+    }
+
+    private void toggleChatPanel() {
+        stopObserveKey();
+        if (chatPanelOpen) {
+            chatPanelOpen = false;
+            return;
         }
+        openMenu = null;
+        popupBounds = null;
+        popupRows.clear();
+        danmakuPanelOpen = false;
+        vrSettingsOpen = false;
+        if (queueOpen) closeQueueWindow();
+        chatPanelOpen = true;
+        computeChatPanel();
     }
 
     private void movePopupSelection(int dir) {
@@ -1368,7 +1387,7 @@ public class ImmersiveScreenScreen extends Screen {
             toolbarEntryUntil = 0L;
         }
         boolean entryShow = now < toolbarEntryUntil;
-        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen;
+        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen;
         // Large secondary panels cover the bottom UI; hide it immediately (no fade-out ghosting).
         if (modalOpen) {
             toolbarVisible = false;
@@ -1414,7 +1433,10 @@ public class ImmersiveScreenScreen extends Screen {
         if (fade > 0.02f && !modalOpen) {
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
-            if (openMenu != null) drawPopup(g, mouseX, mouseY);
+        }
+        if (openMenu != null && !modalOpen) {
+            final int mx = mouseX, my = mouseY;
+            compositeOffscreen(g, cg -> drawPopup(cg, mx, my));
         }
         drawLockHoldOverlay(g, now);
         drawPauseStatus(g);
@@ -1425,6 +1447,7 @@ public class ImmersiveScreenScreen extends Screen {
             super.render(g, mouseX, mouseY, partialTick); // renders the URL EditBox widget
         }
         if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
+        if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
 
         // ---- observe mini window (hover)
         if (danmakuPanelOpen || queueOpen) {
@@ -1567,7 +1590,7 @@ public class ImmersiveScreenScreen extends Screen {
         // left of the screen switcher: chat display settings (symmetric with pause on the right)
         int chx = chatButtonX();
         boolean chatHover = isInside(mouseX, mouseY, chx, ly, BTN, BTN);
-        boolean chatSelected = "chat".equals(openMenu);
+        boolean chatSelected = chatPanelOpen;
         drawButtonBox(g, chx, ly, BTN, chatHover || chatSelected, chatSelected ? SELECTED_BG : NODE_BODY);
         drawIconChat(g, chx, ly, (chatHover || chatSelected) ? ACCENT : TEXT);
         if (chatHover) {
@@ -2026,21 +2049,6 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable(vrScreenHidden
                         ? "gui.videoplayer_immersiveviewing.vr.show_screen"
                         : "gui.videoplayer_immersiveviewing.vr.hide_screen"), false, false));
-            }
-            case "chat" -> {
-                ClientConfig cfg = ClientConfig.get();
-                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.chat.panel_title")));
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.chat.type")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.none"), cfg.chatDisplayMode == 0, false, "chat_type:0"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.chat"), cfg.chatDisplayMode == 1, false, "chat_type:1"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.system"), cfg.chatDisplayMode == 2, false, "chat_type:2"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.all"), cfg.chatDisplayMode == 3, false, "chat_type:3"));
-                list.add(MenuItem.spacer());
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.chat.length")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.normal"), cfg.chatDisplayLength == 0, false, "chat_len:0"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.1"), cfg.chatDisplayLength == 1, false, "chat_len:1"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.2"), cfg.chatDisplayLength == 2, false, "chat_len:2"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.3"), cfg.chatDisplayLength == 3, false, "chat_len:3"));
             }
             default -> {}
         }
@@ -2557,6 +2565,9 @@ public class ImmersiveScreenScreen extends Screen {
         if (vrSettingsOpen) {
             return handleVrSettingsClick(mx, my, button);
         }
+        if (chatPanelOpen) {
+            return handleChatPanelClick(mx, my, button);
+        }
         if (queueOpen) {
             return handleQueueClick(mx, my, button);
         }
@@ -2579,7 +2590,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             if (isInside((int) mx, (int) my, chatButtonX(), 10, BTN, BTN)) {
-                toggleShortcutPopup("chat");
+                toggleChatPanel();
                 return true;
             }
             String label = target.name == null ? "" : target.name;
@@ -2940,17 +2951,6 @@ public class ImmersiveScreenScreen extends Screen {
                     else if (sub.options().size() > idx - 1) sub.select(sub.options().get(idx - 1).key());
                 }
                 return;
-            }
-            case "chat" -> {
-                if (action == null) return;
-                ClientConfig cfg = ClientConfig.get();
-                if (action.startsWith("chat_type:")) {
-                    try { cfg.chatDisplayMode = Mth.clamp(Integer.parseInt(action.substring(10)), 0, 3); } catch (NumberFormatException ignored) {}
-                } else if (action.startsWith("chat_len:")) {
-                    try { cfg.chatDisplayLength = Mth.clamp(Integer.parseInt(action.substring(9)), 0, 3); } catch (NumberFormatException ignored) {}
-                }
-                cfg.save();
-                return; // keep the small panel open so both groups can be adjusted
             }
             default -> {}
         }
@@ -3445,10 +3445,14 @@ public class ImmersiveScreenScreen extends Screen {
             drawTopBar(g, mouseX, mouseY);
             if (!largePanel) {
                 drawBottomBar(g, mouseX, mouseY);
-                if (openMenu != null) drawPopup(g, mouseX, mouseY);
+                if (openMenu != null) {
+                    final int mx = mouseX, my = mouseY;
+                    compositeOffscreen(g, cg -> drawPopup(cg, mx, my));
+                }
             }
             if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
             if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
+            if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
             if (queueOpen) {
                 drawQueueWindow(g, mouseX, mouseY);
                 super.render(g, mouseX, mouseY, partialTick);
@@ -3532,6 +3536,38 @@ public class ImmersiveScreenScreen extends Screen {
         List<ChatRenderLine> lines = buildChatLines(now, textWidth, maxHeight);
         if (lines.isEmpty()) return;
 
+        float bgOpacity = 0.5f;
+        try {
+            bgOpacity = minecraft.options.getBackgroundOpacity(0.5f);
+        } catch (Throwable ignored) {
+        }
+        final float bg = bgOpacity;
+        compositeOffscreen(g, cg -> {
+            int y = bottomY;
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                ChatRenderLine line = lines.get(i);
+                int top = y - CHAT_LINE_HEIGHT;
+                if (top < maxTopY) break;
+                int bgAlpha = (int) Math.round(255.0 * line.opacity() * bg);
+                if (bgAlpha > 0) {
+                    cg.fill(0, top, chatWidth, y, bgAlpha << 24);
+                }
+                int textAlpha = (int) Math.round(255.0 * line.opacity());
+                if (textAlpha > 0) {
+                    cg.drawString(font, line.text(), 4, top, 0xFFFFFF | (textAlpha << 24), true);
+                }
+                y = top;
+            }
+        });
+    }
+
+    /**
+     * Renders arbitrary UI content into an offscreen target using an isolated immediate buffer,
+     * then composites it as an immediate premultiplied GL quad at the current point in the frame.
+     * Anything drawn afterwards through the main GuiGraphics ends up above this layer, immune to
+     * GUI batching order (fills vs. text buffers).
+     */
+    private void compositeOffscreen(GuiGraphics g, java.util.function.Consumer<GuiGraphics> painter) {
         int[] vp = new int[4];
         try {
             org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, vp);
@@ -3554,30 +3590,11 @@ public class ImmersiveScreenScreen extends Screen {
             GlStateManager._clear(16384, false);
             RenderSystem.disableDepthTest();
 
-            float bgOpacity = 0.5f;
-            try {
-                bgOpacity = minecraft.options.getBackgroundOpacity(0.5f);
-            } catch (Throwable ignored) {
-            }
             ByteBufferBuilder buf = new ByteBufferBuilder(1536);
             try {
                 MultiBufferSource.BufferSource src = MultiBufferSource.immediate(buf);
                 GuiGraphics cg = new GuiGraphics(minecraft, src);
-                int y = bottomY;
-                for (int i = lines.size() - 1; i >= 0; i--) {
-                    ChatRenderLine line = lines.get(i);
-                    int top = y - CHAT_LINE_HEIGHT;
-                    if (top < maxTopY) break;
-                    int bgAlpha = (int) Math.round(255.0 * line.opacity() * bgOpacity);
-                    if (bgAlpha > 0) {
-                        cg.fill(0, top, chatWidth, y, bgAlpha << 24);
-                    }
-                    int textAlpha = (int) Math.round(255.0 * line.opacity());
-                    if (textAlpha > 0) {
-                        cg.drawString(font, line.text(), 4, top, 0xFFFFFF | (textAlpha << 24), true);
-                    }
-                    y = top;
-                }
+                painter.accept(cg);
                 cg.flush();
                 ok = true;
             } finally {
@@ -3627,6 +3644,97 @@ public class ImmersiveScreenScreen extends Screen {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    // ================================================================ chat settings modal
+
+    private void computeChatPanel() {
+        chatW = Math.min(360, Math.max(300, width - 60));
+        chatH = 244;
+        chatX = (width - chatW) / 2;
+        chatY = (height - chatH) / 2;
+    }
+
+    private int chatTypeRowY() {
+        return chatY + 48;
+    }
+
+    private int chatLengthRowY() {
+        return chatY + 148;
+    }
+
+    private void drawChatPanel(GuiGraphics g, int mouseX, int mouseY) {
+        computeChatPanel();
+        g.fill(chatX, chatY, chatX + chatW, chatY + chatH, 0xF2101520);
+        g.renderOutline(chatX, chatY, chatW, chatH, PANEL_BORDER);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.panel_title"), chatX + 12, chatY + 10, MENU_TITLE, true);
+
+        int pad = 14, innerX = chatX + pad, innerW = chatW - pad * 2;
+        ClientConfig cfg = ClientConfig.get();
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.type"), innerX, chatY + 34, TEXT_DIM, true);
+        String[] typeKeys = {
+                "gui.videoplayer_immersiveviewing.chat.type.none",
+                "gui.videoplayer_immersiveviewing.chat.type.chat",
+                "gui.videoplayer_immersiveviewing.chat.type.system",
+                "gui.videoplayer_immersiveviewing.chat.type.all"
+        };
+        for (int i = 0; i < typeKeys.length; i++) {
+            drawChatOptionRow(g, innerX, chatTypeRowY() + i * 20, innerW, mouseX, mouseY,
+                    cfg.chatDisplayMode == i, Component.translatable(typeKeys[i]));
+        }
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 134, TEXT_DIM, true);
+        String[] lenKeys = {
+                "gui.videoplayer_immersiveviewing.chat.length.normal",
+                "gui.videoplayer_immersiveviewing.chat.length.1",
+                "gui.videoplayer_immersiveviewing.chat.length.2",
+                "gui.videoplayer_immersiveviewing.chat.length.3"
+        };
+        for (int i = 0; i < lenKeys.length; i++) {
+            drawChatOptionRow(g, innerX, chatLengthRowY() + i * 20, innerW, mouseX, mouseY,
+                    cfg.chatDisplayLength == i, Component.translatable(lenKeys[i]));
+        }
+
+        int cx = chatX + chatW - 22, cy = chatY + 8;
+        boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
+        g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private void drawChatOptionRow(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
+                                   boolean selected, Component label) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
+        if (hover) g.fill(x, y, x + w, y + BTN, SELECTED_BG);
+        drawRadio(g, x + 6, y + (BTN - 10) / 2, selected, false);
+        g.drawString(font, label, x + 22, y + 5, selected ? ACCENT : TEXT, true);
+    }
+
+    private boolean handleChatPanelClick(double mx, double my, int button) {
+        computeChatPanel();
+        int cx = chatX + chatW - 22, cy = chatY + 8;
+        if (inside(mx, my, cx, cy, 14, 14)) {
+            chatPanelOpen = false;
+            return true;
+        }
+        if (!inside(mx, my, chatX, chatY, chatW, chatH)) {
+            chatPanelOpen = false;
+            return true;
+        }
+        int pad = 14, innerX = chatX + pad, innerW = chatW - pad * 2;
+        ClientConfig cfg = ClientConfig.get();
+        for (int i = 0; i < 4; i++) {
+            if (inside(mx, my, innerX, chatTypeRowY() + i * 20, innerW, BTN)) {
+                cfg.chatDisplayMode = i;
+                cfg.save();
+                return true;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            if (inside(mx, my, innerX, chatLengthRowY() + i * 20, innerW, BTN)) {
+                cfg.chatDisplayLength = i;
+                cfg.save();
+                return true;
+            }
+        }
+        return true;
     }
 
     // ================================================================ VR floating screen settings
