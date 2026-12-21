@@ -1,5 +1,6 @@
 package com.juwelsd.vpimmersive.client;
 
+import com.github.squi2rel.vp.ScreenRenderer;
 import com.github.squi2rel.vp.VideoPlayerClient;
 import com.github.squi2rel.vp.video.ClientVideoScreen;
 import com.juwelsd.vpimmersive.ImmersiveViewingMod;
@@ -346,10 +347,11 @@ final class VrCompatImpl {
         }
         ClientVideoScreen screen = active.target();
         if (screen == null) return;
-        int texId = screen.displayTextureId();
+        boolean placeholder = ImmersiveScreenScreen.isLocalPausedScreen(screen);
+        int texId = placeholder ? ScreenRenderer.placeholderTextureId() : screen.displayTextureId();
         if (texId < 0) return;
-        int tw = Math.max(1, screen.displayTextureWidth());
-        int th = Math.max(1, screen.displayTextureHeight());
+        int tw = Math.max(1, placeholder ? 960 : screen.displayTextureWidth());
+        int th = Math.max(1, placeholder ? 540 : screen.displayTextureHeight());
         boolean stereo = active.effectiveStereo();
         float u1 = 0f;
         float u2 = 1f;

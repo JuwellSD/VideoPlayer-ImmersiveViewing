@@ -23,6 +23,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -101,6 +102,174 @@ public class ImmersiveScreenScreen extends Screen {
     };
     private static final int[] ICON_LOCK_PALETTE = {
             0xFF10151F,
+    };
+
+    private static final String[] ICON_LOCK_LOCKED = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_LOCK_LOCKED_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_LOCK_UNLOCKED = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_LOCK_UNLOCKED_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_AUDIO = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_AUDIO_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_DANMAKU_SETTINGS = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_DANMAKU_SETTINGS_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_MANAGE = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_MANAGE_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_QUEUE = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_QUEUE_PALETTE = {
+            0xFFF6F7FB,
+    };
+
+    private static final String[] ICON_CC = {
+            "..................",
+            "..................",
+            "..................",
+            "........#.........",
+            ".......##.........",
+            "......###.........",
+            ".....####..a.a....",
+            "..#######.a.a.a...",
+            "..#######.a.a.a...",
+            "..#######.a...a...",
+            "..#######.a...a...",
+            ".....####.........",
+            "......##a.........",
+            ".......#a.........",
+            "........a.........",
+"..................",
+"..................",
+"..................",
+    };
+    private static final int[] ICON_CC_PALETTE = {
+            0xFFF6F7FB,
     };
 
     private static final String[] ICON_PAUSE = {
@@ -211,6 +380,11 @@ public class ImmersiveScreenScreen extends Screen {
     private IVideoPlayer pausedPlayer;
     /** Screen whose local decoder we paused, so leaving the viewing area can clear it even after closing the UI. */
     private static ClientVideoScreen localPausedScreen;
+    private static IVideoPlayer localPausedPlayer;
+    private static VideoInfo localPausedInfo;
+    /** True once the screen moved on to another playback while we were paused: show placeholder and stay at the start. */
+    private static boolean localPauseStale;
+    private static boolean localPauseSeekPending;
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -238,8 +412,25 @@ public class ImmersiveScreenScreen extends Screen {
         vrScreenHidden = ClientConfig.get().vrScreenHidden;
         ClientVideoScreen current = target.getScreen();
         IVideoPlayer player = current != null ? current.player : null;
-        localPaused = player != null && player.isPaused();
+        // A local pause survives closing the UI (ESC) but leaves the client decoder under our control.
+        localPaused = localPausedScreen != null && localPausedScreen == current
+                && player != null && player.isPaused();
         pausedPlayer = localPaused ? player : null;
+        // The paused screen moved on to another playback: re-freeze the new decoder at the start
+        // and keep showing the placeholder until the player explicitly presses play.
+        if (localPausedScreen == current && player != null && localPauseStale) {
+            localPausedPlayer = player;
+            localPaused = true;
+            pausedPlayer = player;
+            try { player.pause(true); } catch (Throwable ignored) {}
+            if (localPauseSeekPending && player.canSetProgress() && player.getProgress() > 50) {
+                try {
+                    player.setProgress(0L);
+                    localPauseSeekPending = false;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         VrBridge.enter();
         if (minecraft != null && minecraft.player != null) {
             ClientState.setWatching(minecraft.player.getUUID(), true);
@@ -340,59 +531,141 @@ public class ImmersiveScreenScreen extends Screen {
                 player.pause(true);
                 pausedPlayer = player;
                 localPausedScreen = playback;
+                localPausedPlayer = player;
+                localPausedInfo = playback != null ? playback.currentPlaybackInfo() : null;
+                localPauseStale = false;
+                localPauseSeekPending = false;
                 localPaused = true;
             } catch (Throwable ignored) {
                 localPaused = false;
                 pausedPlayer = null;
                 localPausedScreen = null;
+                localPausedPlayer = null;
+                localPausedInfo = null;
             }
             return;
         }
         pausedPlayer = null;
         localPaused = false;
-        if (localPausedScreen == playback || playback == null) localPausedScreen = null;
-        if (player == null) return;
-        // Always resume this client's decoder, even when the progress resync below fails.
+        localPauseStale = false;
+        localPauseSeekPending = false;
+        localPausedInfo = null;
+        ClientVideoScreen pausedScreen = localPausedScreen;
+        IVideoPlayer pausedOne = localPausedPlayer;
+        if (pausedScreen == playback || playback == null) localPausedScreen = null;
+        localPausedPlayer = null;
+        // Resume whichever player we paused (the screen may now have loaded a different playback).
+        IVideoPlayer resumePlayer = pausedOne != null ? pausedOne : player;
+        if (resumePlayer == null) return;
+        // Resync this client to the screen's current video: if the original video already ended and the
+        // screen started something else, jump to the start of the new video just like a fresh viewer.
         try {
-            if (playback != null && player.canSetProgress() && playback.getStartTime() > 0) {
-                long synced = Math.max(0L, System.currentTimeMillis() - playback.getStartTime());
-                long total = player.getTotalProgress();
-                if (total > 0) synced = Math.min(synced, total);
+            if (playback != null && resumePlayer.canSetProgress()) {
+                long synced = syncedProgress(playback, resumePlayer);
+                // Seek only this client's decoder; the screen's global clock stays untouched.
+                resumePlayer.setProgress(synced);
                 playback.setProgress(synced);
             }
         } catch (Throwable ignored) {
         }
         try {
-            player.pause(false);
+            resumePlayer.pause(false);
         } catch (Throwable ignored) {
         }
     }
 
-    /** Clears a local pause once the player leaves the viewing area or the screen disappears. */
+    /** Progress this client should show when resuming the given playback. */
+    private static long syncedProgress(ClientVideoScreen playback, IVideoPlayer player) {
+        long total = player != null ? player.getTotalProgress() : 0;
+        long synced = playback.getStartTime() > 0
+                ? Math.max(0L, System.currentTimeMillis() - playback.getStartTime()) : 0L;
+        if (total > 0) synced = Math.min(synced, total);
+        return Math.max(0L, synced);
+    }
+
+    private static boolean samePlayback(VideoInfo a, VideoInfo b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        String ra = a.rawPath() == null ? "" : a.rawPath();
+        String rb = b.rawPath() == null ? "" : b.rawPath();
+        if (!ra.isEmpty() && !rb.isEmpty()) return ra.equals(rb);
+        return java.util.Objects.equals(a.name(), b.name());
+    }
+
+    /**
+     * Clears/stabilizes a local pause while the UI may be closed.
+     * - The original video ended or the screen switched playback: keep our decoder paused, show the
+     *   placeholder and park the progress at the start until the player explicitly resumes.
+     * - The player left the viewing area or the screen disappeared: clear the pause.
+     */
     static void tickLocalPause(Minecraft mc) {
         ClientVideoScreen paused = localPausedScreen;
         if (paused == null) return;
-        IVideoPlayer player = paused.player;
-        if (player == null || !player.isPaused()) {
-            localPausedScreen = null;
+        boolean inViewer = mc.screen instanceof ImmersiveScreenScreen;
+        if (!inViewer) {
+            boolean stillActive = mc.player != null && paused.area != null
+                    && paused.area.inBounds(mc.player.position())
+                    && VideoPlayerClient.screens.contains(paused)
+                    && !(paused.area instanceof ClientVideoArea ca && ca.removed);
+            if (!stillActive) {
+                IVideoPlayer p = localPausedPlayer != null ? localPausedPlayer : paused.player;
+                try {
+                    if (p != null) p.pause(false);
+                } catch (Throwable ignored) {
+                }
+                clearLocalPause();
+                return;
+            }
+        }
+        ClientVideoScreen playback = paused.getScreen();
+        IVideoPlayer player = playback != null ? playback.player : null;
+        if (playback == null || player == null) {
+            // Keep the pause pending while the screen is loading its next decoder.
             return;
         }
-        if (mc.screen instanceof ImmersiveScreenScreen) return;
-        boolean stillActive = mc.player != null && paused.area != null
-                && paused.area.inBounds(mc.player.position())
-                && VideoPlayerClient.screens.contains(paused)
-                && !(paused.area instanceof ClientVideoArea ca && ca.removed);
-        if (stillActive) return;
-        try {
-            player.pause(false);
-        } catch (Throwable ignored) {
+        VideoInfo info = playback.currentPlaybackInfo();
+        if (localPausedPlayer != player) {
+            // The screen replaced its decoder: the old video ended and the screen moved on
+            // (next item, loop restart, or a server-side playback change). Never follow it:
+            // freeze the new decoder at the start and show the placeholder until the player resumes.
+            localPausedScreen = playback;
+            localPausedPlayer = player;
+            localPausedInfo = info;
+            localPauseStale = true;
+            localPauseSeekPending = true;
         }
-        localPausedScreen = null;
+        if (!player.isPaused()) {
+            try { player.pause(true); } catch (Throwable ignored) {}
+        }
+        if (localPauseSeekPending && player.canSetProgress() && player.getProgress() > 50) {
+            try {
+                // Seek the decoder only, keeping the screen's global playback clock untouched
+                // so resuming later can still sync to the current global position.
+                player.setProgress(0L);
+                localPauseSeekPending = false;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** True when this screen's local decoder is paused/stale and the viewer should show the placeholder. */
+    static boolean isLocalPausedScreen(ClientVideoScreen screen) {
+        return screen != null && localPausedScreen == screen && (localPauseStale || localPausedScreenIsPaused(screen));
+    }
+
+    private static boolean localPausedScreenIsPaused(ClientVideoScreen screen) {
+        IVideoPlayer p = localPausedPlayer != null ? localPausedPlayer : (screen.getScreen() != null ? screen.getScreen().player : null);
+        return p != null && p.isPaused();
     }
 
     static void clearLocalPause() {
         localPausedScreen = null;
+        localPausedPlayer = null;
+        localPausedInfo = null;
+        localPauseStale = false;
+        localPauseSeekPending = false;
     }
+
 
     private void finishCleanup() {
         observingHold = false;
@@ -589,10 +862,21 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void drawVideoInto(GuiGraphics g, int w, int h, float u1, float u2) {
         g.fill(0, 0, w, h, 0xFF000000);
+        boolean placeholder = isLocalPausedScreen(target) || localPaused;
         int texId = target.displayTextureId();
-        if (texId < 0) return;
-        int tw = Math.max(1, target.displayTextureWidth());
-        int th = Math.max(1, target.displayTextureHeight());
+        ResourceLocation tex;
+        int tw;
+        int th;
+        if (placeholder || texId < 0) {
+            // Locally paused (or stale after the screen moved on): show VideoPlayer's own placeholder.
+            tex = ScreenRenderer.textureIdentifier(-1);
+            tw = 960;
+            th = 540;
+        } else {
+            tex = ScreenRenderer.textureIdentifier(texId);
+            tw = Math.max(1, target.displayTextureWidth());
+            th = Math.max(1, target.displayTextureHeight());
+        }
         float aspect = tw * Math.max(0.001f, u2 - u1) / (float) th;
 
         int drawX, drawY, drawW, drawH;
@@ -612,11 +896,49 @@ public class ImmersiveScreenScreen extends Screen {
         float brightness = VideoPlayerClient.config == null ? 1f : Mth.clamp(VideoPlayerClient.config.brightness / 100f, 0f, 1f);
         int br = (int) (brightness * 255f);
         int color = 0xFF000000 | (br << 16) | (br << 8) | br;
-        ScreenRenderer.drawGuiTexturedQuad(g, ScreenRenderer.textureIdentifier(texId), drawX, drawY, drawX + drawW, drawY + drawH, u1, u2, 0f, 1f, color);
-        try {
-            ClientDanmakuRenderer.drawPreview(g, target, drawX, drawY, drawW, drawH);
-            ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
-        } catch (Throwable ignored) {
+        ScreenRenderer.drawGuiTexturedQuad(g, tex, drawX, drawY, drawX + drawW, drawY + drawH, u1, u2, 0f, 1f, color);
+        if (!placeholder) {
+            try {
+                // Danmaku uses the whole window as its canvas so the scroll path follows the player's
+                // window/screen width instead of being clipped to a portrait/letterboxed video.
+                drawDanmakuFullscreen(g, w, h);
+                ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
+     * Draw Bilibili/YouTube danmaku over the full window. The virtual canvas keeps the window aspect,
+     * so rolling comments enter from the real left edge and leave at the real right edge even when
+     * the video itself is portrait and pillarboxed.
+     */
+    private void drawDanmakuFullscreen(GuiGraphics g, int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        if (!ClientDanmakuController.isEnabledOn(target) || target.surface == ScreenSurface.SPHERE_360) return;
+        ClientVideoScreen playback = target.getScreen();
+        if (playback == null) return;
+        float virtualH = ClientDanmakuController.VIRTUAL_HEIGHT;
+        float canvasWidth = Math.max(1.0f, virtualH * (w / (float) h));
+        java.util.List<ClientDanmakuController.RenderableDanmaku> items =
+                playback.danmaku().renderables(canvasWidth, virtualH);
+        if (items.isEmpty()) return;
+        float scaleX = w / canvasWidth;
+        float scaleY = h / virtualH;
+        int opacity = VideoPlayerClient.config == null ? 80 : Mth.clamp(VideoPlayerClient.config.danmakuOpacity, 20, 100);
+        int alpha = Math.clamp(Math.round(opacity * 255.0f / 100.0f), 0, 255);
+        for (ClientDanmakuController.RenderableDanmaku item : items) {
+            String text = item.text();
+            if (text == null || text.isEmpty()) continue;
+            float drawX = item.x() * scaleX;
+            float drawY = item.y() * scaleY;
+            float scale = item.scale() * scaleY;
+            int color = (alpha << 24) | (item.color() & 0x00FFFFFF);
+            g.pose().pushPose();
+            g.pose().translate(drawX, drawY, 0f);
+            g.pose().scale(scale, scale, 1f);
+            g.drawString(font, text, 0, 0, color, false);
+            g.pose().popPose();
         }
     }
 
@@ -2195,7 +2517,8 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawIconLock(GuiGraphics g, int x, int y, int color) {
-        drawPixelIcon(g, x, y, ICON_LOCK, ICON_LOCK_PALETTE, color);
+        if (globalLocked) drawPixelIcon(g, x, y, ICON_LOCK_LOCKED, ICON_LOCK_LOCKED_PALETTE, color);
+        else drawPixelIcon(g, x, y, ICON_LOCK_UNLOCKED, ICON_LOCK_UNLOCKED_PALETTE, color);
     }
 
     private void drawIconPause(GuiGraphics g, int x, int y, int color) {
@@ -2223,27 +2546,10 @@ public class ImmersiveScreenScreen extends Screen {
                 g.fill(cx - 3, cy + 2, cx, cy + 5, color);
                 g.fill(cx - 3, cy - 1, cx + 3, cy, 0xFF10151F);
             }
-            case 2 -> { // settings
-                g.fill(cx - 3, cy - 3, cx + 3, cy + 3, color);
-                g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFF10151F);
-            }
-            case 3 -> { // CC: a single big C
-                g.pose().pushPose();
-                g.pose().translate(cx, cy - 5, 0);
-                g.pose().scale(1.5f, 1.5f, 1f);
-                g.drawString(font, "C", -4, 0, color, false);
-                g.pose().popPose();
-            }
-            case 4 -> { // manage: play triangle
-                g.fill(cx - 5, cy - 4, cx, cy, color);
-                g.fill(cx - 5, cy, cx, cy + 4, color);
-            }
-            case 5 -> { // queue: list lines + play
-                g.fill(cx - 5, cy - 5, cx + 2, cy - 3, color);
-                g.fill(cx - 5, cy - 1, cx + 2, cy + 1, color);
-                g.fill(cx - 5, cy + 3, cx, cy + 5, color);
-                g.fill(cx + 3, cy - 2, cx + 5, cy + 2, color);
-            }
+            case 2 -> drawPixelIcon(g, x, y, ICON_DANMAKU_SETTINGS, ICON_DANMAKU_SETTINGS_PALETTE, color);
+            case 3 -> drawPixelIcon(g, x, y, ICON_CC, ICON_CC_PALETTE, color);
+            case 4 -> drawPixelIcon(g, x, y, ICON_MANAGE, ICON_MANAGE_PALETTE, color);
+            case 5 -> drawPixelIcon(g, x, y, ICON_QUEUE, ICON_QUEUE_PALETTE, color);
             case 6 -> { // video type
                 g.renderOutline(cx - 5, cy - 3, 5, 6, color);
                 g.fill(cx + 1, cy - 3, cx + 5, cy + 3, color);
@@ -2256,11 +2562,7 @@ public class ImmersiveScreenScreen extends Screen {
                 g.renderOutline(cx - 5, cy - 4, 10, 8, color);
                 g.fill(cx - 3, cy - 2, cx + 3, cy + 2, color);
             }
-            case 9 -> { // audio
-                g.fill(cx - 4, cy - 2, cx - 1, cy + 2, color);
-                g.fill(cx - 1, cy - 4, cx + 2, cy + 4, color);
-                g.fill(cx + 3, cy - 1, cx + 5, cy + 1, color);
-            }
+            case 9 -> drawPixelIcon(g, x, y, ICON_AUDIO, ICON_AUDIO_PALETTE, color);
             case 10 -> { // VR settings
                 g.drawString(font, "VR", cx - 6, cy - 4, color, false);
             }
