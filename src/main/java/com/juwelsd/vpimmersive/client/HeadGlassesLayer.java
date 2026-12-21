@@ -30,10 +30,15 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         Minecraft mc = Minecraft.getInstance();
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
-        // Use the item model resolved from the stack (models/item/immersive_glasses.json -> parent 3D model).
-        // ItemRenderer applies display.head from the model JSON; no extra scale/offset here.
-        mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.HEAD, packedLight,
-                OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
+        if (glasses.is(ModItems.IMMERSIVE_GLASSES.get())) {
+            // Render the 3D model with the block-item transform path (no head 0.5x scaling).
+            mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.FIXED, packedLight,
+                    OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
+        } else {
+            // Other head items (e.g. vanilla armor) keep normal HEAD transforms.
+            mc.getItemRenderer().renderStatic(glasses, ItemDisplayContext.HEAD, packedLight,
+                    OverlayTexture.NO_OVERLAY, pose, buffer, player.level(), player.getId());
+        }
         pose.popPose();
     }
 
@@ -45,6 +50,7 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         }
         ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
         if (helmet.is(ModItems.IMMERSIVE_GLASSES.get())) return helmet;
+        // Do not render vanilla armor/custom head items twice (vanilla CustomHeadLayer handles them).
         // While watching, always show glasses on the head even if they were only held in hand.
         if (ClientState.isWatching(player.getUUID())) return new ItemStack(ModItems.IMMERSIVE_GLASSES.get());
         return ItemStack.EMPTY;
