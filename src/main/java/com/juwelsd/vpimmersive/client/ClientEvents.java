@@ -84,12 +84,9 @@ public final class ClientEvents {
             return;
         }
         if (!active.isObservingHold()) return;
-        if (active.allowsMove()) {
-            // Desktop observe hold: WASD movement is allowed when enabled.
-            applyMoveInput(input, active.moveForward(), active.moveLeft());
-        } else {
-            clearMoveInput(input);
-        }
+        // Desktop observe hold: WASD movement is always available (independent of the VR-only
+        // "allow movement" toggle), while every other shortcut is blocked by the Screen.
+        applyMoveInput(input, active.moveForward(), active.moveLeft());
     }
 
     /** While observing, block attacks/interactions so the player cannot break or use things. */

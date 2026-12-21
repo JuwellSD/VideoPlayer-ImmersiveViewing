@@ -114,5 +114,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "許移",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "許移：開",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "許移：閉",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "既開，則 VR 中以左柄移，PC 中按 E 或觀測時以 WASD 移"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "既開，則 VR 中觀時可以左柄移（PC 中觀測時恆可以 WASD 移）"
 }

@@ -114,5 +114,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "移動を許可",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "移動を許可：オン",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "移動を許可：オフ",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "有効にすると、VR では左スティックで移動でき、PC では E または観測を押している間に WASD で移動できます"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "有効にすると、VR で視聴中に左スティックで移動できます（PC の観測モードでは常に WASD で移動可能）"
 }

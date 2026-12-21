@@ -537,9 +537,9 @@ public class ImmersiveScreenScreen extends Screen {
         // 3. VR disables shortcuts
         if (VrBridge.isVrActive()) return super.keyPressed(keyCode, scanCode, modifiers);
 
-        // 4. While observing via E, all other keys are ignored
-        if (observeKeyHeld) {
-            if (keyCode == 69 && !isKeyRepeat(keyCode)) { /* ignore */ }
+        // 4. While observing (holding E or the observe button), all other shortcuts are ignored.
+        // WASD is still tracked above for observe-mode walking.
+        if (observingHold) {
             return true;
         }
         // 5. Modals open: only allow ESC (handled above) and block other shortcuts

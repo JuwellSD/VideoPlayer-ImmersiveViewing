@@ -114,5 +114,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "Allow movement",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "Allow movement: ON",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "Allow movement: OFF",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR, or with WASD while holding E / observe on desktop"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR while watching (on desktop, WASD is always available in observe mode)"
 }

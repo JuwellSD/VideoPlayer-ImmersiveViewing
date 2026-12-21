@@ -114,5 +114,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "允许移动",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "允许移动：开启",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "允许移动：关闭",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "开启后，VR 中可用左摇杆移动；PC 端按住 E 或临时观测时可用 WASD 移动"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "开启后，VR 中观看时可使用左摇杆移动（PC 端观测模式下始终可用 WASD 移动）"
 }
