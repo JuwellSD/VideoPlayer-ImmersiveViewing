@@ -767,12 +767,12 @@
     {
       "name": "left_lens_edge",
       "from": [
-        6,
+        7,
         8,
         0
       ],
       "to": [
-        7,
+        7.5,
         10,
         2
       ],
@@ -843,14 +843,14 @@
       }
     },
     {
-      "name": "left_lens_edge",
+      "name": "right_lens_edge",
       "from": [
         11,
         8,
         2
       ],
       "to": [
-        12,
+        11.5,
         10,
         4
       ],
@@ -861,8 +861,7 @@
           10,
           9,
           2
-        ],
-        "rescale": false
+        ]
       },
       "faces": {
         "north": {
