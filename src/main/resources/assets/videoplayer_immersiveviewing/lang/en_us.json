@@ -120,5 +120,17 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "Allow movement",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "Allow movement: ON",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "Allow movement: OFF",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR while watching (on desktop, movement keys are always available in observe mode)"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR while watching (on desktop, movement keys are always available in observe mode)",
+  "gui.videoplayer_immersiveviewing.chat.title": "Message Display",
+  "gui.videoplayer_immersiveviewing.chat.panel_title": "Chat Box Display",
+  "gui.videoplayer_immersiveviewing.chat.type": "Display Type",
+  "gui.videoplayer_immersiveviewing.chat.type.none": "Don't show messages",
+  "gui.videoplayer_immersiveviewing.chat.type.chat": "Show chat messages",
+  "gui.videoplayer_immersiveviewing.chat.type.system": "Show system messages",
+  "gui.videoplayer_immersiveviewing.chat.type.all": "Show all messages",
+  "gui.videoplayer_immersiveviewing.chat.length": "Display Length",
+  "gui.videoplayer_immersiveviewing.chat.length.normal": "Normal display",
+  "gui.videoplayer_immersiveviewing.chat.length.1": "Latest 1 message only",
+  "gui.videoplayer_immersiveviewing.chat.length.2": "Latest 2 messages only",
+  "gui.videoplayer_immersiveviewing.chat.length.3": "Latest 3 messages only"
 }

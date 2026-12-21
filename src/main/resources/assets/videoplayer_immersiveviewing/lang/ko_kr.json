@@ -120,5 +120,17 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "이동 허용",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "이동 허용: 켜짐",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "이동 허용: 꺼짐",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "켜면 VR에서 시청 중 왼쪽 스틱으로 이동할 수 있습니다 (PC의 관찰 모드에서는 설정한 이동 키로 항상 이동 가능)"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "켜면 VR에서 시청 중 왼쪽 스틱으로 이동할 수 있습니다 (PC의 관찰 모드에서는 설정한 이동 키로 항상 이동 가능)",
+  "gui.videoplayer_immersiveviewing.chat.title": "메시지 관리",
+  "gui.videoplayer_immersiveviewing.chat.panel_title": "채팅창 표시",
+  "gui.videoplayer_immersiveviewing.chat.type": "표시 유형",
+  "gui.videoplayer_immersiveviewing.chat.type.none": "메시지 표시 안 함",
+  "gui.videoplayer_immersiveviewing.chat.type.chat": "채팅 메시지 표시",
+  "gui.videoplayer_immersiveviewing.chat.type.system": "시스템 메시지 표시",
+  "gui.videoplayer_immersiveviewing.chat.type.all": "모든 메시지 표시",
+  "gui.videoplayer_immersiveviewing.chat.length": "표시 개수",
+  "gui.videoplayer_immersiveviewing.chat.length.normal": "정상 표시",
+  "gui.videoplayer_immersiveviewing.chat.length.1": "최신 1개만 표시",
+  "gui.videoplayer_immersiveviewing.chat.length.2": "최신 2개만 표시",
+  "gui.videoplayer_immersiveviewing.chat.length.3": "최신 3개만 표시"
 }

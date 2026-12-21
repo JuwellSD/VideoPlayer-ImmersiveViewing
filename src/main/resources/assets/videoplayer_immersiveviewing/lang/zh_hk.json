@@ -120,5 +120,17 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "允許移動",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "允許移動：開啟",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "允許移動：關閉",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "開啟後，VR 中觀看時可使用左搖桿移動（PC 端觀測模式下始終可用綁定的移動鍵移動）"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "開啟後，VR 中觀看時可使用左搖桿移動（PC 端觀測模式下始終可用綁定的移動鍵移動）",
+  "gui.videoplayer_immersiveviewing.chat.title": "訊息管理",
+  "gui.videoplayer_immersiveviewing.chat.panel_title": "聊天欄展示",
+  "gui.videoplayer_immersiveviewing.chat.type": "展示類型",
+  "gui.videoplayer_immersiveviewing.chat.type.none": "不展示訊息",
+  "gui.videoplayer_immersiveviewing.chat.type.chat": "展示聊天訊息",
+  "gui.videoplayer_immersiveviewing.chat.type.system": "展示系統訊息",
+  "gui.videoplayer_immersiveviewing.chat.type.all": "展示所有訊息",
+  "gui.videoplayer_immersiveviewing.chat.length": "展示長度",
+  "gui.videoplayer_immersiveviewing.chat.length.normal": "正常展示訊息",
+  "gui.videoplayer_immersiveviewing.chat.length.1": "僅展示最新1條訊息",
+  "gui.videoplayer_immersiveviewing.chat.length.2": "僅展示最新2條訊息",
+  "gui.videoplayer_immersiveviewing.chat.length.3": "僅展示最新3條訊息"
 }

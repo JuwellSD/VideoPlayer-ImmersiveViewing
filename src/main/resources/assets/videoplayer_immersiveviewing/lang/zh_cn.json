@@ -120,5 +120,17 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "允许移动",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "允许移动：开启",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "允许移动：关闭",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "开启后，VR 中观看时可使用左摇杆移动（PC 端观测模式下始终可用绑定的移动键移动）"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "开启后，VR 中观看时可使用左摇杆移动（PC 端观测模式下始终可用绑定的移动键移动）",
+  "gui.videoplayer_immersiveviewing.chat.title": "消息管理",
+  "gui.videoplayer_immersiveviewing.chat.panel_title": "聊天栏展示",
+  "gui.videoplayer_immersiveviewing.chat.type": "展示类型",
+  "gui.videoplayer_immersiveviewing.chat.type.none": "不展示消息",
+  "gui.videoplayer_immersiveviewing.chat.type.chat": "展示聊天消息",
+  "gui.videoplayer_immersiveviewing.chat.type.system": "展示系统消息",
+  "gui.videoplayer_immersiveviewing.chat.type.all": "展示所有消息",
+  "gui.videoplayer_immersiveviewing.chat.length": "展示长度",
+  "gui.videoplayer_immersiveviewing.chat.length.normal": "正常展示消息",
+  "gui.videoplayer_immersiveviewing.chat.length.1": "仅展示最新1条消息",
+  "gui.videoplayer_immersiveviewing.chat.length.2": "仅展示最新2条消息",
+  "gui.videoplayer_immersiveviewing.chat.length.3": "仅展示最新3条消息"
 }

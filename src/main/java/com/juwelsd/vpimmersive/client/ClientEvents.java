@@ -281,12 +281,23 @@ public final class ClientEvents {
         return false;
     }
 
-    /** Mirror VideoPlayer's own skip-vote broadcast into the immersive top notice slot (chat is covered by the viewer). */
+    /**
+     * Collects chat/system messages for the immersive chat bar, and mirrors VideoPlayer's own
+     * skip-vote broadcast into the top notice slot (chat is covered by the viewer).
+     */
     @SubscribeEvent
     public static void onChatReceived(net.neoforged.neoforge.client.event.ClientChatReceivedEvent event) {
         try {
-            if (ClientState.activeScreen() == null) return;
+            // Action-bar overlay messages are not part of the chat box.
+            if (event instanceof net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System sys && sys.isOverlay()) {
+                return;
+            }
+            ImmersiveScreenScreen active = ClientState.activeScreen();
+            if (active == null) return;
             net.minecraft.network.chat.Component message = event.getMessage();
+            // Messages with a bound chat type come from player-originated chat (chat, /say, /msg,
+            // team, emote); system messages have no bound chat type.
+            active.addChatMessage(message, event.getBoundChatType() == null);
             if (isSkipVoteBroadcast(message)) {
                 ImmersiveScreenScreen.showExternalNotice(message.getString());
             }

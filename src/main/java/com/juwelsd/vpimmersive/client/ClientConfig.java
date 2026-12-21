@@ -31,6 +31,10 @@ public final class ClientConfig {
     public boolean vrArmUiHidden = false;
     /** VR: allow left-stick movement while watching; desktop: allow WASD while holding E / observe. */
     public boolean vrAllowMove = false;
+    /** Chat display in the viewer: 0=off, 1=chat messages only, 2=system messages only, 3=all. */
+    public int chatDisplayMode = 0;
+    /** Chat display length: 0=normal (all within lifetime), 1/2/3=latest N messages only. */
+    public int chatDisplayLength = 2;
     /** keys: server|dim|area|screen -> fixed floating-screen pose relative to the player (feet + body yaw). */
     public Map<String, VrFixedPose> vrFixedPoses = new LinkedHashMap<>();
 
@@ -61,6 +65,8 @@ public final class ClientConfig {
                     if (c.fit == null) c.fit = new LinkedHashMap<>();
                     if (c.stereo == null) c.stereo = new LinkedHashMap<>();
                     if (c.vrFixedPoses == null) c.vrFixedPoses = new LinkedHashMap<>();
+                    if (c.chatDisplayMode < 0 || c.chatDisplayMode > 3) c.chatDisplayMode = 0;
+                    if (c.chatDisplayLength < 0 || c.chatDisplayLength > 3) c.chatDisplayLength = 2;
                     return c;
                 }
             }

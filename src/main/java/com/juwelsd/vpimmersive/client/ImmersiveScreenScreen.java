@@ -18,8 +18,20 @@ import com.github.squi2rel.vp.video.ScreenSurface;
 import com.github.squi2rel.vp.video.VideoScreen;
 import com.juwelsd.vpimmersive.network.WatchStatePayload;
 import net.minecraft.ChatFormatting;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.joml.Matrix4f;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -274,6 +286,26 @@ public class ImmersiveScreenScreen extends Screen {
             "..................",
             "..................",
     };
+    private static final String[] ICON_CHAT = {
+            "..................",
+            "..................",
+            "..................",
+            ".....##########...",
+            "....############..",
+            "....#..........#..",
+            "....#..........#..",
+            "....#..........#..",
+            "....#..........#..",
+            "....############..",
+            "....############..",
+            "....###...........",
+            "....##............",
+            "....#.............",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+    };
 
     private static final String[] ICON_PLAY = {
             "..................",
@@ -394,6 +426,24 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean popupKeyMode;
     /** Physical key-down state per key code: filters GLFW auto-repeat without blocking fast re-taps. */
     private final boolean[] keyHeldDown = new boolean[512];
+
+    // ---- chat display (消息管理)
+    private static final long CHAT_LIFETIME_NANOS = 10_000_000_000L;
+    private static final int CHAT_LINE_HEIGHT = 9;
+    private static final int CHAT_MAX_WIDTH = 320;
+    private static final int CHAT_MAX_ENTRIES = 200;
+    private final List<ChatEntry> chatEntries = new ArrayList<>();
+    private static TextureTarget chatTarget;
+
+    private record ChatEntry(Component text, boolean system, long addedNanos) {}
+    private record ChatRenderLine(FormattedCharSequence text, double opacity) {}
+
+    /** Called by ClientEvents for chat/system messages received while the viewer is open. */
+    void addChatMessage(Component message, boolean system) {
+        if (message == null) return;
+        chatEntries.add(new ChatEntry(message.copy(), system, System.nanoTime()));
+        while (chatEntries.size() > CHAT_MAX_ENTRIES) chatEntries.remove(0);
+    }
 
     // progress dragging
     private double dragProgressMs = -1;
@@ -609,6 +659,10 @@ public class ImmersiveScreenScreen extends Screen {
                 if (!isKeyRepeat(keyCode)) shortcutCycleSubtitles();
                 return true;
             }
+            case 84 -> { // T: chat display settings
+                if (!isKeyRepeat(keyCode)) toggleShortcutPopup("chat");
+                return true;
+            }
             case 265 -> { // UP: volume +5
                 if (!isKeyRepeat(keyCode)) shortcutVolume(5);
                 return true;
@@ -708,9 +762,14 @@ public class ImmersiveScreenScreen extends Screen {
         openMenu = id;
         popupKeyMode = true;
         popupKeyIndex = -1;
-        int top = height - BOTTOM_BAR_H;
-        popupX = Math.max(4, Math.min(width - 160, iconX(id)));
-        popupY = top - 90;
+        if ("chat".equals(id)) {
+            popupX = Math.max(4, chatButtonX() - 30);
+            popupY = TOP_BAR_H + 6;
+        } else {
+            int top = height - BOTTOM_BAR_H;
+            popupX = Math.max(4, Math.min(width - 160, iconX(id)));
+            popupY = top - 90;
+        }
     }
 
     private void movePopupSelection(int dir) {
@@ -1346,6 +1405,12 @@ public class ImmersiveScreenScreen extends Screen {
         // ---- video + overlays
         drawVideo(g);
 
+        // Chat bar is drawn as an immediate textured layer (see drawChatOverlay) placed after
+        // the video and before every UI element so UI backgrounds always cover it.
+        if (!modalOpen) {
+            drawChatOverlay(g, height, 0, now);
+        }
+
         if (fade > 0.02f && !modalOpen) {
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
@@ -1476,6 +1541,14 @@ public class ImmersiveScreenScreen extends Screen {
         return width - BTN - 8;
     }
 
+    /** Left of the screen switcher, symmetric with the pause button on its right. */
+    private int chatButtonX() {
+        String label = target == null || target.name == null ? "" : target.name;
+        int sw = Math.max(110, font.width(label) + 28);
+        int sx = (width - sw) / 2;
+        return Math.max(lockButtonX() + BTN + 6, sx - 6 - BTN);
+    }
+
     private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
         g.fill(0, 0, width, TOP_BAR_H, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
         g.fill(0, TOP_BAR_H - 1, width, TOP_BAR_H, withAlpha(PANEL_BORDER, (int) (255 * fade)));
@@ -1489,6 +1562,16 @@ public class ImmersiveScreenScreen extends Screen {
             addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), "Q", true), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), ChatFormatting.WHITE);
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc.warn"), ChatFormatting.RED);
+        }
+
+        // left of the screen switcher: chat display settings (symmetric with pause on the right)
+        int chx = chatButtonX();
+        boolean chatHover = isInside(mouseX, mouseY, chx, ly, BTN, BTN);
+        boolean chatSelected = "chat".equals(openMenu);
+        drawButtonBox(g, chx, ly, BTN, chatHover || chatSelected, chatSelected ? SELECTED_BG : NODE_BODY);
+        drawIconChat(g, chx, ly, (chatHover || chatSelected) ? ACCENT : TEXT);
+        if (chatHover) {
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T", false), ChatFormatting.YELLOW);
         }
 
         // center: screen switcher
@@ -1943,6 +2026,21 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable(vrScreenHidden
                         ? "gui.videoplayer_immersiveviewing.vr.show_screen"
                         : "gui.videoplayer_immersiveviewing.vr.hide_screen"), false, false));
+            }
+            case "chat" -> {
+                ClientConfig cfg = ClientConfig.get();
+                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.chat.panel_title")));
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.chat.type")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.none"), cfg.chatDisplayMode == 0, false, "chat_type:0"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.chat"), cfg.chatDisplayMode == 1, false, "chat_type:1"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.system"), cfg.chatDisplayMode == 2, false, "chat_type:2"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.type.all"), cfg.chatDisplayMode == 3, false, "chat_type:3"));
+                list.add(MenuItem.spacer());
+                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.chat.length")));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.normal"), cfg.chatDisplayLength == 0, false, "chat_len:0"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.1"), cfg.chatDisplayLength == 1, false, "chat_len:1"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.2"), cfg.chatDisplayLength == 2, false, "chat_len:2"));
+                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.chat.length.3"), cfg.chatDisplayLength == 3, false, "chat_len:3"));
             }
             default -> {}
         }
@@ -2480,6 +2578,10 @@ public class ImmersiveScreenScreen extends Screen {
                 startObserveLook();
                 return true;
             }
+            if (isInside((int) mx, (int) my, chatButtonX(), 10, BTN, BTN)) {
+                toggleShortcutPopup("chat");
+                return true;
+            }
             String label = target.name == null ? "" : target.name;
             int sw = Math.max(110, font.width(label) + 28);
             int sx = (width - sw) / 2;
@@ -2839,6 +2941,17 @@ public class ImmersiveScreenScreen extends Screen {
                 }
                 return;
             }
+            case "chat" -> {
+                if (action == null) return;
+                ClientConfig cfg = ClientConfig.get();
+                if (action.startsWith("chat_type:")) {
+                    try { cfg.chatDisplayMode = Mth.clamp(Integer.parseInt(action.substring(10)), 0, 3); } catch (NumberFormatException ignored) {}
+                } else if (action.startsWith("chat_len:")) {
+                    try { cfg.chatDisplayLength = Mth.clamp(Integer.parseInt(action.substring(9)), 0, 3); } catch (NumberFormatException ignored) {}
+                }
+                cfg.save();
+                return; // keep the small panel open so both groups can be adjusted
+            }
             default -> {}
         }
         openMenu = null;
@@ -3113,6 +3226,10 @@ public class ImmersiveScreenScreen extends Screen {
         drawPixelIcon(g, x, y, ICON_PAUSE, null, color);
     }
 
+    private void drawIconChat(GuiGraphics g, int x, int y, int color) {
+        drawPixelIcon(g, x, y, ICON_CHAT, null, color);
+    }
+
     private void drawIconPlay(GuiGraphics g, int x, int y, int color) {
         drawPixelIcon(g, x, y, ICON_PLAY, null, color);
     }
@@ -3297,8 +3414,14 @@ public class ImmersiveScreenScreen extends Screen {
         fade = 1f;
         toolbarVisible = true;
 
+        boolean chatEnabled = ClientConfig.get().chatDisplayMode != 0;
+        boolean largePanel = anyModalOpen();
+        long now = System.nanoTime();
         if (armUiHidden) {
             if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
+            if (chatEnabled && !largePanel) {
+                drawChatOverlay(g, height, 0, now);
+            }
             drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
             if ("vr_hide".equals(openMenu)) drawPopup(g, mouseX, mouseY);
             drawPauseStatus(g);
@@ -3307,14 +3430,19 @@ public class ImmersiveScreenScreen extends Screen {
             // dark panel background for the hand-attached UI
             g.fill(0, 0, width, height, PANEL_BG);
             g.renderOutline(0, 0, width, height, PANEL_BORDER);
-            int cy = height / 2 - 24;
-            g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
-            if (target.name != null && !target.name.isBlank()) {
-                g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
+            if (chatEnabled && !largePanel) {
+                // VR: always lifted above the bottom UI area; title text is replaced by chat.
+                drawChatOverlay(g, height - BOTTOM_BAR_H, TOP_BAR_H + 4, now);
+            }
+            if (!chatEnabled) {
+                int cy = height / 2 - 24;
+                g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
+                if (target.name != null && !target.name.isBlank()) {
+                    g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
+                }
             }
 
             drawTopBar(g, mouseX, mouseY);
-            boolean largePanel = anyModalOpen();
             if (!largePanel) {
                 drawBottomBar(g, mouseX, mouseY);
                 if (openMenu != null) drawPopup(g, mouseX, mouseY);
@@ -3334,6 +3462,170 @@ public class ImmersiveScreenScreen extends Screen {
             g.flush();
             minecraft.renderBuffers().bufferSource().endBatch();
         } catch (Throwable ignored) {
+        }
+    }
+
+    // ================================================================ chat display (消息管理)
+
+    private static double chatEntryOpacity(ChatEntry e, long now) {
+        long age = Math.max(0L, now - e.addedNanos);
+        double t = (1.0 - age / (double) CHAT_LIFETIME_NANOS) * 10.0;
+        t = Math.max(0.0, Math.min(1.0, t));
+        return t * t;
+    }
+
+    private List<ChatRenderLine> buildChatLines(long now, int textWidth, int maxHeight) {
+        ClientConfig cfg = ClientConfig.get();
+        int mode = cfg.chatDisplayMode;
+        if (mode <= 0) return List.of();
+        int maxLines = Math.max(1, maxHeight / CHAT_LINE_HEIGHT);
+        List<ChatEntry> eligible = new ArrayList<>();
+        for (ChatEntry e : chatEntries) {
+            if (now - e.addedNanos >= CHAT_LIFETIME_NANOS) continue;
+            if (mode == 1 && e.system) continue;
+            if (mode == 2 && !e.system) continue;
+            eligible.add(e);
+        }
+        if (eligible.isEmpty()) return List.of();
+        int keep = switch (cfg.chatDisplayLength) {
+            case 1 -> 1;
+            case 2 -> 2;
+            case 3 -> 3;
+            default -> eligible.size();
+        };
+        if (eligible.size() > keep) {
+            eligible = new ArrayList<>(eligible.subList(eligible.size() - keep, eligible.size()));
+        }
+        List<ChatRenderLine> out = new ArrayList<>();
+        for (ChatEntry e : eligible) {
+            double opacity = chatEntryOpacity(e, now);
+            for (FormattedCharSequence seq : font.split(e.text, textWidth)) {
+                out.add(new ChatRenderLine(seq, opacity));
+            }
+        }
+        if (out.size() > maxLines) {
+            out = new ArrayList<>(out.subList(out.size() - maxLines, out.size()));
+        }
+        return out;
+    }
+
+    private static void ensureChatTarget(int w, int h) {
+        if (chatTarget == null) {
+            chatTarget = new TextureTarget(w, h, false, false);
+        } else if (chatTarget.width != w || chatTarget.height != h) {
+            chatTarget.resize(w, h, false);
+        }
+    }
+
+    /**
+     * Chat bar renderer: draws the chat box into an offscreen target using an isolated immediate
+     * buffer, then composites that texture with a direct GL quad between the video and the UI.
+     * This bypasses the shared GuiGraphics batching completely, so UI shapes/text always stay
+     * above the chat layer regardless of batching mods or translucent panel backgrounds.
+     */
+    private void drawChatOverlay(GuiGraphics g, int bottomY, int maxTopY, long now) {
+        if (ClientConfig.get().chatDisplayMode <= 0) return;
+        int chatWidth = Math.min(CHAT_MAX_WIDTH, width);
+        if (chatWidth < 32) return;
+        int textWidth = Math.max(16, chatWidth - 8);
+        int maxHeight = Math.max(CHAT_LINE_HEIGHT, bottomY - maxTopY);
+        List<ChatRenderLine> lines = buildChatLines(now, textWidth, maxHeight);
+        if (lines.isEmpty()) return;
+
+        int[] vp = new int[4];
+        try {
+            org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, vp);
+        } catch (Throwable ignored) {
+            return;
+        }
+        int vw = vp[2], vh = vp[3];
+        if (vw <= 0 || vh <= 0) return;
+        int prevFbo = GlStateManager.getBoundFramebuffer();
+        boolean scissor = false;
+        boolean ok = false;
+        try {
+            scissor = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            ensureChatTarget(vw, vh);
+            GlStateManager._glBindFramebuffer(36160, chatTarget.frameBufferId);
+            RenderSystem.viewport(0, 0, vw, vh);
+            if (scissor) GlStateManager._disableScissorTest();
+            GlStateManager._colorMask(true, true, true, true);
+            GlStateManager._clearColor(0f, 0f, 0f, 0f);
+            GlStateManager._clear(16384, false);
+            RenderSystem.disableDepthTest();
+
+            float bgOpacity = 0.5f;
+            try {
+                bgOpacity = minecraft.options.getBackgroundOpacity(0.5f);
+            } catch (Throwable ignored) {
+            }
+            ByteBufferBuilder buf = new ByteBufferBuilder(1536);
+            try {
+                MultiBufferSource.BufferSource src = MultiBufferSource.immediate(buf);
+                GuiGraphics cg = new GuiGraphics(minecraft, src);
+                int y = bottomY;
+                for (int i = lines.size() - 1; i >= 0; i--) {
+                    ChatRenderLine line = lines.get(i);
+                    int top = y - CHAT_LINE_HEIGHT;
+                    if (top < maxTopY) break;
+                    int bgAlpha = (int) Math.round(255.0 * line.opacity() * bgOpacity);
+                    if (bgAlpha > 0) {
+                        cg.fill(0, top, chatWidth, y, bgAlpha << 24);
+                    }
+                    int textAlpha = (int) Math.round(255.0 * line.opacity());
+                    if (textAlpha > 0) {
+                        cg.drawString(font, line.text(), 4, top, 0xFFFFFF | (textAlpha << 24), true);
+                    }
+                    y = top;
+                }
+                cg.flush();
+                ok = true;
+            } finally {
+                buf.close();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                if (scissor) GlStateManager._enableScissorTest();
+                GlStateManager._glBindFramebuffer(36160, prevFbo);
+                RenderSystem.viewport(vp[0], vp[1], vp[2], vp[3]);
+                RenderSystem.enableDepthTest();
+                RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ok && chatTarget != null) {
+            drawChatQuad(g, chatTarget.getColorTextureId());
+        }
+    }
+
+    /** Immediate premultiplied-alpha GL quad composite; must be called after g.flush(). */
+    private void drawChatQuad(GuiGraphics g, int texId) {
+        if (texId < 0) return;
+        try {
+            g.flush();
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+            RenderSystem.blendFuncSeparate(1, 771, 1, 771); // ONE, ONE_MINUS_SRC_ALPHA (premultiplied)
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, texId);
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            Matrix4f mat = g.pose().last().pose();
+            BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            bb.addVertex(mat, 0f, 0f, 0f).setUv(0f, 1f).setColor(0xFFFFFFFF);
+            bb.addVertex(mat, 0f, (float) height, 0f).setUv(0f, 0f).setColor(0xFFFFFFFF);
+            bb.addVertex(mat, (float) width, (float) height, 0f).setUv(1f, 0f).setColor(0xFFFFFFFF);
+            bb.addVertex(mat, (float) width, 0f, 0f).setUv(1f, 1f).setColor(0xFFFFFFFF);
+            BufferUploader.drawWithShader(bb.buildOrThrow());
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                RenderSystem.disableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.enableDepthTest();
+                RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
