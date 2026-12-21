@@ -1578,9 +1578,9 @@ public class ImmersiveScreenScreen extends Screen {
         return Math.max(lockButtonX() + BTN + 6, sx - 6 - BTN);
     }
 
-    /** Underlying toolbar tooltips must not show while a popup or modal panel is open. */
+    /** Underlying toolbar tooltips must not show while a modal panel is open. */
     private boolean barTooltipsAllowed() {
-        return openMenu == null && !anyModalOpen();
+        return !anyModalOpen();
     }
 
     private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
