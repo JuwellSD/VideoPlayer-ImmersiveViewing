@@ -1396,11 +1396,6 @@ public class ImmersiveScreenScreen extends Screen {
         }
         boolean entryShow = now < toolbarEntryUntil;
         boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen || qualityPanelOpen;
-        // Large secondary panels cover the bottom UI; hide it immediately (no fade-out ghosting).
-        if (modalOpen) {
-            toolbarVisible = false;
-            fade = 0f;
-        }
         boolean seekHold = pendingSeekTargetMs >= 0;
         // Lock hold uses its own standalone overlay (lock button + ring), not the whole toolbar.
         if (lockHoldActive && globalLocked && now - lockHoldStartNanos >= 2_000_000_000L) {
@@ -1409,7 +1404,7 @@ public class ImmersiveScreenScreen extends Screen {
             // lockQHeld stays true until the physical key is released, preventing instant re-lock from key repeat.
             setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
         }
-        boolean wantToolbar = !observingHold && !modalOpen && (nearEdge || openMenu != null || entryShow || seekHold || observeKeyHeld);
+        boolean wantToolbar = !observingHold && (modalOpen || nearEdge || openMenu != null || entryShow || seekHold || observeKeyHeld);
         if (wantToolbar) toolbarVisible = true;
         if (toolbarVisible) {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
@@ -1434,32 +1429,34 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Chat bar is drawn as an immediate textured layer (see drawChatOverlay) placed after
         // the video and before every UI element so UI backgrounds always cover it.
-        if (!modalOpen) {
-            drawChatOverlay(g, height, 0, now);
-        }
+        drawChatOverlay(g, height, 0, now);
 
-        if (fade > 0.02f && !modalOpen) {
+        if (fade > 0.02f) {
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
         }
-        if (openMenu != null && !modalOpen) {
+        if (openMenu != null) {
             final int mx = mouseX, my = mouseY;
             compositeOffscreen(g, cg -> drawPopup(cg, mx, my));
         }
         drawLockHoldOverlay(g, now);
         drawPauseStatus(g);
         drawToast(g);
-        if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
-        if (queueOpen) {
-            drawQueueWindow(g, mouseX, mouseY);
-            super.render(g, mouseX, mouseY, partialTick); // renders the URL EditBox widget
-        }
-        if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
-        if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
-        if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
+        final int uiMouseX = mouseX, uiMouseY = mouseY;
+        final float uiPartial = partialTick;
+        // Modal panels are composited offscreen after the toolbars so they cover them cleanly
+        // (no need to hide the bottom UI while a modal is open).
+        if (danmakuPanelOpen) compositeOffscreen(g, cg -> drawDanmakuPanel(cg, uiMouseX, uiMouseY));
+        if (queueOpen) compositeOffscreen(g, cg -> {
+            drawQueueWindow(cg, uiMouseX, uiMouseY);
+            renderQueueWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+        });
+        if (vrSettingsOpen) compositeOffscreen(g, cg -> drawVrSettingsPanel(cg, uiMouseX, uiMouseY));
+        if (chatPanelOpen) compositeOffscreen(g, cg -> drawChatPanel(cg, uiMouseX, uiMouseY));
+        if (qualityPanelOpen) compositeOffscreen(g, cg -> drawQualityPanel(cg, uiMouseX, uiMouseY));
 
         // ---- observe mini window (hover)
-        if (danmakuPanelOpen || queueOpen) {
+        if (anyModalOpen()) {
             // no mini window while a modal panel is open
         } else if (isInside(mouseX, mouseY, width - BTN - 8, 10, BTN, BTN) && !observingHold) {
             drawObserveMini(g);
@@ -1664,7 +1661,6 @@ public class ImmersiveScreenScreen extends Screen {
     // ================================================================ bottom bar
 
     private void drawBottomBar(GuiGraphics g, int mouseX, int mouseY) {
-        if (anyModalOpen()) return; // large panels hide the whole bottom UI instantly
         int top = height - BOTTOM_BAR_H;
         g.fillGradient(0, top, width, height, 0x00000000, withAlpha(PANEL_BG, (int) (0xE0 * fade)));
         g.fill(0, top, width, top + 1, withAlpha(PANEL_BORDER, (int) (255 * fade)));
@@ -1881,7 +1877,7 @@ public class ImmersiveScreenScreen extends Screen {
             w = Math.max(w, need);
         }
         int x = Mth.clamp(popupX, 4, Math.max(4, width - w - 4));
-        int y = Mth.clamp(popupY, TOP_BAR_H + 4, Math.max(TOP_BAR_H + 4, height - BOTTOM_BAR_H - h - 4));
+        int y = Mth.clamp(popupY, TOP_BAR_H + 4, Math.max(TOP_BAR_H + 4, height - h - 4));
         if (popupKeyIndex < 0) {
             // Default keyboard selection: the currently selected option, else the first enabled one.
             for (int i = 0; i < items.size(); i++) {
@@ -2396,6 +2392,10 @@ public class ImmersiveScreenScreen extends Screen {
             queueInput.setFocused(false);
             removeWidget(queueInput);
         }
+    }
+
+    private void renderQueueWidgets(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick); // renders the URL EditBox widget
     }
 
     private void drawQueueWindow(GuiGraphics g, int mouseX, int mouseY) {
@@ -3431,11 +3431,10 @@ public class ImmersiveScreenScreen extends Screen {
         toolbarVisible = true;
 
         boolean chatEnabled = ClientConfig.get().chatDisplayMode != 0;
-        boolean largePanel = anyModalOpen();
         long now = System.nanoTime();
         if (armUiHidden) {
             if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
-            if (chatEnabled && !largePanel) {
+            if (chatEnabled) {
                 drawChatOverlay(g, height, 0, now);
             }
             drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
@@ -3446,7 +3445,7 @@ public class ImmersiveScreenScreen extends Screen {
             // dark panel background for the hand-attached UI
             g.fill(0, 0, width, height, PANEL_BG);
             g.renderOutline(0, 0, width, height, PANEL_BORDER);
-            if (chatEnabled && !largePanel) {
+            if (chatEnabled) {
                 // VR: always lifted above the bottom UI area; title text is replaced by chat.
                 drawChatOverlay(g, height - BOTTOM_BAR_H, TOP_BAR_H + 4, now);
             }
@@ -3459,23 +3458,22 @@ public class ImmersiveScreenScreen extends Screen {
             }
 
             drawTopBar(g, mouseX, mouseY);
-            if (!largePanel) {
-                drawBottomBar(g, mouseX, mouseY);
-                if (openMenu != null) {
-                    final int mx = mouseX, my = mouseY;
-                    compositeOffscreen(g, cg -> drawPopup(cg, mx, my));
-                }
-            }
-            if (danmakuPanelOpen) drawDanmakuPanel(g, mouseX, mouseY);
-            if (vrSettingsOpen) drawVrSettingsPanel(g, mouseX, mouseY);
-            if (chatPanelOpen) drawChatPanel(g, mouseX, mouseY);
-            if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
-        if (qualityPanelOpen) drawQualityPanel(g, mouseX, mouseY);
-            if (queueOpen) {
-                drawQueueWindow(g, mouseX, mouseY);
-                super.render(g, mouseX, mouseY, partialTick);
+            drawBottomBar(g, mouseX, mouseY);
+            if (openMenu != null) {
+                final int mx = mouseX, my = mouseY;
+                compositeOffscreen(g, cg -> drawPopup(cg, mx, my));
             }
             drawPauseStatus(g);
+            final int uiMouseX = mouseX, uiMouseY = mouseY;
+            final float uiPartial = partialTick;
+            if (danmakuPanelOpen) compositeOffscreen(g, cg -> drawDanmakuPanel(cg, uiMouseX, uiMouseY));
+            if (vrSettingsOpen) compositeOffscreen(g, cg -> drawVrSettingsPanel(cg, uiMouseX, uiMouseY));
+            if (chatPanelOpen) compositeOffscreen(g, cg -> drawChatPanel(cg, uiMouseX, uiMouseY));
+            if (qualityPanelOpen) compositeOffscreen(g, cg -> drawQualityPanel(cg, uiMouseX, uiMouseY));
+            if (queueOpen) compositeOffscreen(g, cg -> {
+                drawQueueWindow(cg, uiMouseX, uiMouseY);
+                renderQueueWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+            });
             drawTooltip(g, mouseX, mouseY);
         }
 
