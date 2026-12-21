@@ -469,6 +469,14 @@ public class ImmersiveScreenScreen extends Screen {
         return false;
     }
 
+    /** Shows an incoming server/VideoPlayer notice (e.g. skip-vote broadcast) in the top notice slot. */
+    static void showExternalNotice(String text) {
+        if (text == null || text.isBlank()) return;
+        toastText = text;
+        toastUntilNanos = System.nanoTime() + 3_000_000_000L;
+        pauseNoticeText = null;
+    }
+
     private static void setToast(String text) {
         toastText = text;
         toastUntilNanos = System.nanoTime() + 2_000_000_000L;

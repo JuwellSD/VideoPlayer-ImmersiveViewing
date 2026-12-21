@@ -17,6 +17,7 @@ public final class ImmersiveViewingClient {
         bus.addListener(ClientEvents::onNameTag);
         bus.addListener(ClientEvents::onRenderHand);
         bus.addListener(ClientEvents::onLoggingOut);
+        bus.addListener(ClientEvents::onChatReceived);
         bus.addListener(ClientEvents::onClientTick);
         bus.addListener(ClientEvents::onRenderLevelStage);
         bus.addListener(ClientEvents::onMoveInput);

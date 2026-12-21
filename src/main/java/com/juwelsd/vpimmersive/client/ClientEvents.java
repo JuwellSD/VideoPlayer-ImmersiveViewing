@@ -269,6 +269,31 @@ public final class ClientEvents {
         }
     }
 
+    private static boolean isSkipVoteBroadcast(net.minecraft.network.chat.Component message) {
+        if (message == null) return false;
+        if (message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                && "message.videoplayer.skip_vote_broadcast".equals(tc.getKey())) {
+            return true;
+        }
+        for (net.minecraft.network.chat.Component sibling : message.getSiblings()) {
+            if (isSkipVoteBroadcast(sibling)) return true;
+        }
+        return false;
+    }
+
+    /** Mirror VideoPlayer's own skip-vote broadcast into the immersive top notice slot (chat is covered by the viewer). */
+    @SubscribeEvent
+    public static void onChatReceived(net.neoforged.neoforge.client.event.ClientChatReceivedEvent event) {
+        try {
+            if (ClientState.activeScreen() == null) return;
+            net.minecraft.network.chat.Component message = event.getMessage();
+            if (isSkipVoteBroadcast(message)) {
+                ImmersiveScreenScreen.showExternalNotice(message.getString());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientState.clearAll();
