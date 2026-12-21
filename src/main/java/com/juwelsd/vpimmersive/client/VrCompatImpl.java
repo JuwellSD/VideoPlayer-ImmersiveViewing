@@ -106,7 +106,8 @@ final class VrCompatImpl {
         lastFollowPos = null;
         lastFollowRot = null;
         resizeActive = false;
-        resizeBothPrev = false;
+        // If either trigger is already held when the viewer opens, require a fresh press.
+        resizeBothPrev = true;
         clearDrag();
     }
 
