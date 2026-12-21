@@ -1,6 +1,4 @@
 {
-  "format_version": "26.3",
-  "credit": "Made with Blockbench",
   "parent": "minecraft:block/block",
   "textures": {
     "0": "videoplayer_immersiveviewing:item/immersive_glasses_3d",
@@ -769,7 +767,7 @@
     {
       "name": "left_lens_edge",
       "from": [
-        7,
+        6,
         8,
         0
       ],
@@ -852,19 +850,19 @@
         2
       ],
       "to": [
-        11,
+        12,
         10,
         4
       ],
       "rotation": {
-        "x": 0,
-        "y": -180,
-        "z": 0,
+        "angle": -180,
+        "axis": "y",
         "origin": [
           10,
           9,
           2
-        ]
+        ],
+        "rescale": false
       },
       "faces": {
         "north": {
@@ -1040,28 +1038,6 @@
         1.1,
         1.1
       ]
-    },
-    "on_shelf": {
-      "rotation": [
-        -180,
-        0,
-        -180
-      ],
-      "translation": [
-        0,
-        0,
-        -6.75
-      ],
-      "scale": [
-        1.11,
-        1.11,
-        1.11
-      ]
     }
-  },
-  "meta": {
-    "format_version": "1.21",
-    "model_format": "java_block",
-    "box_uv": false
   }
 }
