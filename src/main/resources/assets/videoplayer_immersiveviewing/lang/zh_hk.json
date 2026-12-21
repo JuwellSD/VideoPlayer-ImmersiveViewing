@@ -91,6 +91,8 @@
   "gui.videoplayer_immersiveviewing.vr.upright": "螢幕回正",
   "gui.videoplayer_immersiveviewing.global_lock.desc.warn": "解鎖前請確保已徵得其他玩家同意，或你有權限管理此螢幕",
   "gui.videoplayer_immersiveviewing.observe.desc2": "按住左鍵臨時全螢幕觀測周圍，鬆開返回影片",
+  "gui.videoplayer_immersiveviewing.observe.desc3": "觀測時可移動位置",
+  "gui.videoplayer_immersiveviewing.observe.e_conflict": "你目前有一個移動按鍵是 E，已自動停用臨時觀測的快捷鍵",
   "gui.videoplayer_immersiveviewing.audio_exclusive.desc2": "按 ESC 退出沉浸觀影時恢復原狀",
   "gui.videoplayer_immersiveviewing.pause": "暫停客戶端影片",
   "gui.videoplayer_immersiveviewing.pause.warn1": "注意：此按鍵並非真正意義上的暫停影片",
@@ -118,5 +120,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "允許移動",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "允許移動：開啟",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "允許移動：關閉",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "開啟後，VR 中觀看時可使用左搖桿移動（PC 端觀測模式下始終可用 WASD 移動）"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "開啟後，VR 中觀看時可使用左搖桿移動（PC 端觀測模式下始終可用綁定的移動鍵移動）"
 }

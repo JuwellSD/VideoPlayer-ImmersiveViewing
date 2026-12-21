@@ -91,6 +91,8 @@
   "gui.videoplayer_immersiveviewing.vr.upright": "화면 바로 세우기",
   "gui.videoplayer_immersiveviewing.global_lock.desc.warn": "해제 전 다른 플레이어의 동의를 얻었거나 해당 화면 관리 권한이 있는지 확인하세요",
   "gui.videoplayer_immersiveviewing.observe.desc2": "왼쪽 버튼을 누르고 있으면 주변을 전체 화면으로 임시 관찰, 놓으면 영상으로 복귀",
+  "gui.videoplayer_immersiveviewing.observe.desc3": "관찰 중 이동할 수 있습니다",
+  "gui.videoplayer_immersiveviewing.observe.e_conflict": "이동 키 중 하나가 E로 설정되어 있어 임시 관찰 단축키를 자동으로 비활성화했습니다",
   "gui.videoplayer_immersiveviewing.audio_exclusive.desc2": "ESC로 몰입 관람을 나가면 원래대로 복구",
   "gui.videoplayer_immersiveviewing.pause": "클라이언트 영상 일시정지",
   "gui.videoplayer_immersiveviewing.pause.warn1": "주의: 이 버튼은 영상을 실제로 일시정지하는 기능이 아닙니다",
@@ -118,5 +120,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "이동 허용",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "이동 허용: 켜짐",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "이동 허용: 꺼짐",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "켜면 VR에서 시청 중 왼쪽 스틱으로 이동할 수 있습니다 (PC의 관찰 모드에서는 항상 WASD로 이동 가능)"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "켜면 VR에서 시청 중 왼쪽 스틱으로 이동할 수 있습니다 (PC의 관찰 모드에서는 설정한 이동 키로 항상 이동 가능)"
 }

@@ -91,6 +91,8 @@
   "gui.videoplayer_immersiveviewing.vr.upright": "幕歸於正",
   "gui.videoplayer_immersiveviewing.global_lock.desc.warn": "解前請告諸他人或汝有權治此幕",
   "gui.videoplayer_immersiveviewing.observe.desc2": "按左鍵則暫全屏觀四方，釋之則返於片",
+  "gui.videoplayer_immersiveviewing.observe.desc3": "觀測時可移步",
+  "gui.videoplayer_immersiveviewing.observe.e_conflict": "今有一移鍵為 E，已自禁臨時觀測之捷鍵",
   "gui.videoplayer_immersiveviewing.audio_exclusive.desc2": "按 ESC 出觀影則復其舊",
   "gui.videoplayer_immersiveviewing.pause": "暫停客端之片",
   "gui.videoplayer_immersiveviewing.pause.warn1": "慎之：此鈕非真停片也",
@@ -118,5 +120,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "許移",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "許移：開",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "許移：閉",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "既開，則 VR 中觀時可以左柄移（PC 中觀測時恆可以 WASD 移）"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "既開，則 VR 中觀時可以左柄移（PC 中觀測時恆可以所綁移鍵移）"
 }

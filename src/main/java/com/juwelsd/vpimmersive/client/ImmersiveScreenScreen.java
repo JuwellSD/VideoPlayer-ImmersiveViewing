@@ -358,7 +358,7 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean armUiHidden = false;
     private boolean vrScreenHidden = false;
     /** WASD held states tracked directly because an open Screen swallows KeyMapping ticks. */
-    private boolean moveKeyW, moveKeyA, moveKeyS, moveKeyD;
+    private boolean moveKeyUp, moveKeyDown, moveKeyLeft, moveKeyRight;
     /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
     private boolean localPaused = false;
     private IVideoPlayer pausedPlayer;
@@ -420,7 +420,7 @@ public class ImmersiveScreenScreen extends Screen {
         ClientState.setActiveScreen(this);
         vrScreenHidden = ClientConfig.get().vrScreenHidden;
         armUiHidden = ClientConfig.get().vrArmUiHidden && VrBridge.isVrActive();
-        moveKeyW = moveKeyA = moveKeyS = moveKeyD = false;
+        moveKeyUp = moveKeyDown = moveKeyLeft = moveKeyRight = false;
         java.util.Arrays.fill(keyHeldDown, false);
         ClientVideoScreen current = target.getScreen();
         IVideoPlayer player = current != null ? current.player : null;
@@ -494,19 +494,27 @@ public class ImmersiveScreenScreen extends Screen {
         return openMenu != null;
     }
 
-    private void trackMoveKey(int keyCode, boolean down) {
-        switch (keyCode) {
-            case 87 -> moveKeyW = down;
-            case 65 -> moveKeyA = down;
-            case 83 -> moveKeyS = down;
-            case 68 -> moveKeyD = down;
-            default -> { }
-        }
+    private void trackMoveKey(int keyCode, int scanCode, boolean down) {
+        Minecraft mc = minecraft != null ? minecraft : Minecraft.getInstance();
+        if (mc == null || mc.options == null) return;
+        if (mc.options.keyUp.matches(keyCode, scanCode)) moveKeyUp = down;
+        if (mc.options.keyDown.matches(keyCode, scanCode)) moveKeyDown = down;
+        if (mc.options.keyLeft.matches(keyCode, scanCode)) moveKeyLeft = down;
+        if (mc.options.keyRight.matches(keyCode, scanCode)) moveKeyRight = down;
+    }
+
+    /** True when one of the player's movement keys is bound to E, disabling the E observe shortcut. */
+    private boolean observeKeyConflict() {
+        Minecraft mc = minecraft != null ? minecraft : Minecraft.getInstance();
+        if (mc == null || mc.options == null) return false;
+        int e = GLFW.GLFW_KEY_E;
+        return mc.options.keyUp.matches(e, -1) || mc.options.keyDown.matches(e, -1)
+                || mc.options.keyLeft.matches(e, -1) || mc.options.keyRight.matches(e, -1);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        trackMoveKey(keyCode, true);
+        trackMoveKey(keyCode, scanCode, true);
         // 1. Modals first
         if (keyCode == 256) { // ESC
             if (queueOpen && queueInput != null && queueInput.isFocused()) {
@@ -569,8 +577,9 @@ public class ImmersiveScreenScreen extends Screen {
             }
             return true;
         }
-        // 7. Hold-to-observe E
-        if (keyCode == 69) { // E
+        // 7. Hold-to-observe E (auto-disabled when E is one of the player's movement keys)
+        if (keyCode == GLFW.GLFW_KEY_E) {
+            if (observeKeyConflict()) return true;
             if (!observeKeyHeld) {
                 observeKeyHeld = true;
                 observingHold = true;
@@ -655,7 +664,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-        trackMoveKey(keyCode, false);
+        trackMoveKey(keyCode, scanCode, false);
         keyHeldDown[Math.floorMod(keyCode, keyHeldDown.length)] = false;
         if (keyCode == 81) {
             // Releasing early cancels the ring; full 2-second hold already unlocks in render().
@@ -1122,7 +1131,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void finishCleanup() {
         observingHold = false;
-        moveKeyW = moveKeyA = moveKeyS = moveKeyD = false;
+        moveKeyUp = moveKeyDown = moveKeyLeft = moveKeyRight = false;
         VrBridge.exit();
         AudioExclusive.restore();
         ClientState.setActiveScreen(null);
@@ -1509,9 +1518,16 @@ public class ImmersiveScreenScreen extends Screen {
             drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
             drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
             if (obsHover) {
-                addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.observe"), "E", true), ChatFormatting.YELLOW);
+                boolean eConflict = observeKeyConflict();
+                Component obsTitle = Component.translatable("gui.videoplayer_immersiveviewing.observe");
+                if (!eConflict) obsTitle = withShortcut(obsTitle, "E", true);
+                addTooltip(obsTitle, ChatFormatting.YELLOW);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc3"), ChatFormatting.WHITE);
+                if (eConflict) {
+                    addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.e_conflict"), ChatFormatting.RED);
+                }
             }
         }
     }
@@ -3180,12 +3196,12 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** Forward impulse from keyboard WASD tracked while the Screen is open (+1 W / -1 S). */
     float moveForward() {
-        return (moveKeyW ? 1f : 0f) - (moveKeyS ? 1f : 0f);
+        return (moveKeyUp ? 1f : 0f) - (moveKeyDown ? 1f : 0f);
     }
 
     /** Left impulse from keyboard WASD tracked while the Screen is open (+1 A / -1 D). */
     float moveLeft() {
-        return (moveKeyA ? 1f : 0f) - (moveKeyD ? 1f : 0f);
+        return (moveKeyLeft ? 1f : 0f) - (moveKeyRight ? 1f : 0f);
     }
 
     boolean wantsObserve() {

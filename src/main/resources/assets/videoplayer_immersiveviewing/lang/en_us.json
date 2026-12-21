@@ -91,6 +91,8 @@
   "gui.videoplayer_immersiveviewing.vr.upright": "Straighten Screen",
   "gui.videoplayer_immersiveviewing.global_lock.desc.warn": "Before unlocking, make sure you have other players' consent or screen management permission.",
   "gui.videoplayer_immersiveviewing.observe.desc2": "Hold left click to observe fullscreen, release to return",
+  "gui.videoplayer_immersiveviewing.observe.desc3": "You can move around while observing",
+  "gui.videoplayer_immersiveviewing.observe.e_conflict": "One of your movement keys is bound to E, so the Temporary Observe shortcut has been disabled",
   "gui.videoplayer_immersiveviewing.audio_exclusive.desc2": "Restored when exiting with ESC",
   "gui.videoplayer_immersiveviewing.pause": "Pause Client Video",
   "gui.videoplayer_immersiveviewing.pause.warn1": "Note: This button is not a real video pause",
@@ -118,5 +120,5 @@
   "gui.videoplayer_immersiveviewing.vr.allow_move": "Allow movement",
   "gui.videoplayer_immersiveviewing.vr.allow_move.on": "Allow movement: ON",
   "gui.videoplayer_immersiveviewing.vr.allow_move.off": "Allow movement: OFF",
-  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR while watching (on desktop, WASD is always available in observe mode)"
+  "gui.videoplayer_immersiveviewing.vr.allow_move.desc": "When enabled, move with the left stick in VR while watching (on desktop, movement keys are always available in observe mode)"
 }
