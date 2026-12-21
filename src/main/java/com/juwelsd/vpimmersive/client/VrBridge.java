@@ -113,6 +113,14 @@ public final class VrBridge {
         }
     }
 
+    public static void updateScreenResize() {
+        if (!available()) return;
+        try {
+            VrCompatImpl.updateScreenResize();
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Left-stick movement while the VR screen is open: {forward, left}, or null when unavailable. */
     public static float[] sampleMove() {
         if (!available()) return null;

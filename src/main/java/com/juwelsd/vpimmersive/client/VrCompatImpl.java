@@ -15,8 +15,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.openvr.InputAnalogActionData;
+import org.lwjgl.openvr.InputDigitalActionData;
+import org.lwjgl.openvr.VRActiveActionSet;
+import org.lwjgl.openvr.VRInput;
+import org.lwjgl.system.MemoryStack;
 import org.vivecraft.api.client.VRClientAPI;
 import org.vivecraft.api.client.data.RenderPass;
 import org.vivecraft.client.VivecraftVRMod;
@@ -28,7 +34,11 @@ import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
 import org.vivecraft.client_vr.provider.ControllerType;
 import org.vivecraft.client_vr.provider.HandedKeyBinding;
 import org.vivecraft.client_vr.provider.MCVR;
+import org.vivecraft.client_vr.provider.openvr_lwjgl.VRInputAction;
+import org.vivecraft.client_vr.provider.openvr_lwjgl.control.VRInputActionSet;
 import org.vivecraft.common.utils.MathUtils;
+
+import java.nio.LongBuffer;
 
 /**
  * Vivecraft (1.21.1 NeoForge) integration: a floating stereo video screen rendered in world
@@ -53,6 +63,16 @@ final class VrCompatImpl {
     private static Vec3 dragStartScreenPos;
     private static Matrix4f dragStartScreenRot;
     private static boolean warnedWorldScreen;
+
+    // raw OpenVR action-set handles used to read INGAME inputs while our Screen owns the GUI
+    private static long ingameActionSetHandle = -1L;
+    private static long[] screenActionSetHandles;
+
+    // two-hand trigger resize gesture state
+    private static boolean resizeActive;
+    private static boolean resizeBothPrev;
+    private static float resizeStartDist;
+    private static double resizeStartSize;
 
     private VrCompatImpl() {}
 
@@ -85,6 +105,8 @@ final class VrCompatImpl {
         fixedInitialized = false;
         lastFollowPos = null;
         lastFollowRot = null;
+        resizeActive = false;
+        resizeBothPrev = false;
         clearDrag();
     }
 
@@ -100,6 +122,14 @@ final class VrCompatImpl {
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
+        if (resizeActive) {
+            try {
+                ClientConfig.get().save();
+            } catch (Throwable ignored) {
+            }
+        }
+        resizeActive = false;
+        resizeBothPrev = false;
         clearDrag();
     }
 
@@ -316,6 +346,94 @@ final class VrCompatImpl {
         fixedRot = new Matrix4f(deltaRot).mul(dragStartScreenRot);
     }
 
+    private static long lookupActionSetHandle(String path) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer out = stack.mallocLong(1);
+            int err = VRInput.VRInput_GetActionSetHandle(path, out);
+            return err == 0 ? out.get(0) : 0L;
+        }
+    }
+
+    private static boolean ensureActionSetHandles() {
+        if (ingameActionSetHandle >= 0L) return ingameActionSetHandle != 0L;
+        ingameActionSetHandle = lookupActionSetHandle(VRInputActionSet.INGAME.name);
+        screenActionSetHandles = new long[]{
+                lookupActionSetHandle(VRInputActionSet.GLOBAL.name),
+                lookupActionSetHandle(VRInputActionSet.MOD.name),
+                lookupActionSetHandle(VRInputActionSet.MIXED_REALITY.name),
+                lookupActionSetHandle(VRInputActionSet.TECHNICAL.name),
+                lookupActionSetHandle(VRInputActionSet.GUI.name)
+        };
+        return ingameActionSetHandle != 0L;
+    }
+
+    private static int countScreenSets() {
+        if (screenActionSetHandles == null) return 0;
+        int n = 0;
+        for (long h : screenActionSetHandles) if (h != 0L) n++;
+        return n;
+    }
+
+    private static void fillActionSets(VRActiveActionSet.Buffer buffer, boolean withIngame) {
+        int i = 0;
+        if (screenActionSetHandles != null) {
+            for (long h : screenActionSetHandles) {
+                if (h != 0L) buffer.get(i++).set(h, 0L, 0L, 0);
+            }
+        }
+        if (withIngame && ingameActionSetHandle != 0L) {
+            buffer.get(i).set(ingameActionSetHandle, 0L, 0L, 0);
+        }
+    }
+
+    /**
+     * While a Screen is open Vivecraft only activates the GUI action set, so INGAME actions
+     * (free-move stick, triggers) report zero. Activate INGAME alongside the normal sets for a
+     * direct OpenVR read, then restore the normal sets before Vivecraft next polls inputs.
+     */
+    private static boolean readIngameActions(VRInputAction stick, VRInputAction leftTrigger, VRInputAction rightTrigger,
+                                             float[] stickOut, boolean[] triggerOut) {
+        if (!ensureActionSetHandles()) return false;
+        int base = countScreenSets();
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VRActiveActionSet.Buffer sets = VRActiveActionSet.callocStack(base + 1, stack);
+            fillActionSets(sets, true);
+            if (VRInput.VRInput_UpdateActionState(sets, VRActiveActionSet.SIZEOF) != 0) return false;
+            boolean any = false;
+            try {
+                if (stick != null && stick.handle != 0L) {
+                    InputAnalogActionData analog = InputAnalogActionData.callocStack(stack);
+                    if (VRInput.VRInput_GetAnalogActionData(stick.handle, analog, 0L) == 0 && analog.bActive()) {
+                        stickOut[0] = analog.x();
+                        stickOut[1] = analog.y();
+                        any = true;
+                    }
+                }
+                if (leftTrigger != null && leftTrigger.handle != 0L) {
+                    InputDigitalActionData digital = InputDigitalActionData.callocStack(stack);
+                    if (VRInput.VRInput_GetDigitalActionData(leftTrigger.handle, digital, 0L) == 0 && digital.bActive()) {
+                        triggerOut[0] = digital.bState();
+                        any = true;
+                    }
+                }
+                if (rightTrigger != null && rightTrigger.handle != 0L) {
+                    InputDigitalActionData digital = InputDigitalActionData.callocStack(stack);
+                    if (VRInput.VRInput_GetDigitalActionData(rightTrigger.handle, digital, 0L) == 0 && digital.bActive()) {
+                        triggerOut[1] = digital.bState();
+                        any = true;
+                    }
+                }
+            } finally {
+                if (base > 0) {
+                    VRActiveActionSet.Buffer restore = VRActiveActionSet.callocStack(base, stack);
+                    fillActionSets(restore, false);
+                    VRInput.VRInput_UpdateActionState(restore, VRActiveActionSet.SIZEOF);
+                }
+            }
+            return any;
+        }
+    }
+
     /**
      * Left-thumbstick movement for use while the immersive Screen owns the GUI (Vivecraft skips
      * its normal stick polling whenever a Screen is open). Returns {forward, left} or null.
@@ -325,22 +443,166 @@ final class VrCompatImpl {
             if (!isVrActive()) return null;
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
             if (dh == null || dh.vr == null || dh.vrSettings == null) return null;
-            var action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveStrafe);
+            VRInputAction action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveStrafe);
             if (action == null) return null;
-            ControllerType prev = action.getCurrentHand();
-            action.setCurrentHand(ControllerType.LEFT);
-            var axis = action.getAxis2D(false);
-            if (prev != null) action.setCurrentHand(prev);
-            float x = MathUtils.applyDeadzone(axis.x(), 0.05f);
-            float y = MathUtils.applyDeadzone(axis.y(), 0.05f);
+            float[] axis = new float[2];
+            if (!readIngameActions(action, null, null, axis, new boolean[2])) return new float[]{0f, 0f};
+            float x = MathUtils.applyDeadzone(axis[0], 0.05f);
+            float y = MathUtils.applyDeadzone(axis[1], 0.05f);
             if (!dh.vrSettings.analogMovement) {
-                var digital = MathUtils.toDigital(new org.joml.Vector2f(x, y), dh.vrSettings.digitalMovementDeadzone);
+                Vector2f digital = MathUtils.toDigital(new Vector2f(x, y), dh.vrSettings.digitalMovementDeadzone);
                 x = digital.x;
                 y = digital.y;
             }
             return new float[]{y, -x};
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** Reads {leftTrigger, rightTrigger} click states (raw INGAME bindings, works in GUI mode). */
+    private static boolean[] sampleTriggers() {
+        try {
+            if (!isVrActive()) return null;
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            Minecraft mc = Minecraft.getInstance();
+            if (dh == null || dh.vr == null || mc.options == null) return null;
+            VRInputAction left = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyTeleport);
+            VRInputAction right = dh.vr.getInputAction(mc.options.keyAttack);
+            if (left == null && right == null) return null;
+            boolean[] trig = new boolean[2];
+            if (!readIngameActions(null, left, right, new float[2], trig)) return new boolean[]{false, false};
+            return trig;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static float controllerDistance(VRData data) {
+        Vec3 l = data.getController(MCVR.LEFT_CONTROLLER).getPosition();
+        Vec3 r = data.getController(MCVR.RIGHT_CONTROLLER).getPosition();
+        return (float) Math.sqrt(l.distanceToSqr(r));
+    }
+
+    private static float currentScreenScale(VRData data) {
+        return (float) (Math.max(0.2, ClientConfig.get().vrSize) * data.worldScale);
+    }
+
+    /** Right-controller aim ray intersection with the floating screen quad (same bounds as rendering). */
+    private static boolean isAimingAtScreen(VRData data, ImmersiveScreenScreen active, Vec3 screenPos, Matrix4f screenRot, float scale) {
+        ClientVideoScreen screen = active.target();
+        if (screen == null) return false;
+        int tw = Math.max(1, screen.displayTextureWidth());
+        int th = Math.max(1, screen.displayTextureHeight());
+        float aspect = tw * (active.effectiveStereo() ? 0.5f : 1f) / (float) th;
+        float boxW = 1.5f;
+        float boxH = 1.5f * 9f / 16f;
+        float halfW;
+        float halfH;
+        if (active.fitStretch()) {
+            halfW = boxW * 0.5f;
+            halfH = boxH * 0.5f;
+        } else if (aspect > 16f / 9f) {
+            halfW = boxW * 0.5f;
+            halfH = halfW / aspect;
+        } else {
+            halfH = boxH * 0.5f;
+            halfW = halfH * aspect;
+        }
+        halfW *= scale;
+        halfH *= scale;
+
+        VRData.VRDevicePose right = data.getController(MCVR.RIGHT_CONTROLLER);
+        Vec3 origin = right.getPosition();
+        Vector3f dir = new Vector3f(right.getDirection());
+        if (dir.lengthSquared() < 1.0e-8f) return false;
+        dir.normalize();
+        Matrix4f inv = new Matrix4f(screenRot).invert();
+        Vector3f rel = new Vector3f((float) (origin.x - screenPos.x), (float) (origin.y - screenPos.y), (float) (origin.z - screenPos.z));
+        inv.transformDirection(rel);
+        Vector3f localDir = inv.transformDirection(dir, new Vector3f());
+        if (Math.abs(localDir.z) < 1.0e-5f) return false;
+        float t = -rel.z / localDir.z;
+        if (t <= 0.05f || t > 12f) return false;
+        float hx = rel.x + localDir.x * t;
+        float hy = rel.y + localDir.y * t;
+        return Math.abs(hx) <= halfW && Math.abs(hy) <= halfH;
+    }
+
+    private static void endResizeGesture() {
+        if (resizeActive) {
+            resizeActive = false;
+            try {
+                ClientConfig.get().save();
+            } catch (Throwable ignored) {
+            }
+        }
+        resizeBothPrev = false;
+    }
+
+    /**
+     * Two-hand trigger resize: aim the right controller at the floating screen, press both
+     * triggers, then move the controllers apart/together. Once started it keeps resizing even
+     * if the aim leaves the screen; releasing either trigger ends it and requires a fresh aim
+     * + both-trigger press to start again.
+     */
+    static void updateScreenResize() {
+        try {
+            if (!isVrActive()) {
+                endResizeGesture();
+                return;
+            }
+            ImmersiveScreenScreen active = ClientState.activeScreen();
+            if (active == null || active.isFloatingScreenHidden()) {
+                endResizeGesture();
+                return;
+            }
+            boolean[] trig = sampleTriggers();
+            if (trig == null) {
+                endResizeGesture();
+                return;
+            }
+            boolean both = trig[0] && trig[1];
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vrPlayer == null) {
+                endResizeGesture();
+                return;
+            }
+            VRData data = dh.vrPlayer.vrdata_world_render;
+            if (data == null) {
+                endResizeGesture();
+                return;
+            }
+            if (resizeActive) {
+                if (!both) {
+                    endResizeGesture();
+                    return;
+                }
+                float dist = controllerDistance(data);
+                if (resizeStartDist > 1.0e-4f && dist > 1.0e-4f) {
+                    double ratio = dist / (double) resizeStartDist;
+                    double size = Math.max(0.4, Math.min(2.0, resizeStartSize * ratio));
+                    size = Math.round(size * 100.0) / 100.0;
+                    ClientConfig.get().vrSize = size;
+                }
+                return;
+            }
+            if (both && !resizeBothPrev) {
+                Vec3[] pos = new Vec3[1];
+                Matrix4f[] rot = new Matrix4f[1];
+                resolveTransform(data, pos, rot);
+                if (isAimingAtScreen(data, active, pos[0], rot[0], currentScreenScale(data))) {
+                    float dist = controllerDistance(data);
+                    if (dist > 1.0e-4f) {
+                        resizeActive = true;
+                        resizeStartDist = dist;
+                        resizeStartSize = ClientConfig.get().vrSize;
+                    }
+                }
+            }
+            resizeBothPrev = both;
+        } catch (Throwable ignored) {
+            endResizeGesture();
         }
     }
 

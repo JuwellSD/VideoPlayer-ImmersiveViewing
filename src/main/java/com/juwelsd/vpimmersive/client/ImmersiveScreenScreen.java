@@ -3241,6 +3241,7 @@ public class ImmersiveScreenScreen extends Screen {
         tooltipLines.clear();
         VrBridge.updateHandPanel();
         VrBridge.updateGripDrag();
+        VrBridge.updateScreenResize();
         fade = 1f;
         toolbarVisible = true;
 
