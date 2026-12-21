@@ -547,6 +547,12 @@ public class ImmersiveScreenScreen extends Screen {
         // 5. Modals open: only allow ESC (handled above) and block other shortcuts
         if (anyModalOpen()) return super.keyPressed(keyCode, scanCode, modifiers);
 
+        // 5b. Confirm the pending keyboard seek immediately with Enter.
+        if ((keyCode == 257 || keyCode == 335) && pendingSeekTargetMs >= 0) {
+            confirmPendingSeek();
+            return true;
+        }
+
         // 6. Hold-to-unlock Q
         if (keyCode == 81) { // Q
             if (!lockQHeld) {
@@ -771,6 +777,19 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void cancelPendingSeek() {
         pendingSeekTargetMs = -1L;
+    }
+
+    /** Enter during the pending-seek window jumps immediately instead of waiting for the 2s idle timer. */
+    private void confirmPendingSeek() {
+        long targetMs = pendingSeekTargetMs;
+        if (targetMs < 0) return;
+        pendingSeekTargetMs = -1L;
+        dragProgressMs = -1;
+        ClientVideoScreen playback = target.getScreen();
+        if (playback == null || !canSeek(playback) || globalLocked) return;
+        applySeek(playback, targetMs);
+        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.seeked",
+                String.valueOf(targetMs / 60000L), String.valueOf((targetMs / 1000L) % 60L)).getString());
     }
 
     private long lastSeekUiHoldNanos;
@@ -1548,7 +1567,7 @@ public class ImmersiveScreenScreen extends Screen {
         // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
         if (!VrBridge.isVrActive() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.progress"), "←→", false), ChatFormatting.YELLOW);
+            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.progress.tooltip"), ChatFormatting.YELLOW);
         }
 
         int rowY = top + ROW_Y_OFFSET;
@@ -1690,6 +1709,11 @@ public class ImmersiveScreenScreen extends Screen {
             if (id.equals("audio")) {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc2"), ChatFormatting.WHITE);
+            } else if (id.equals("quality")) {
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint1"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint2"), ChatFormatting.WHITE);
+            } else if (id.equals("video_type")) {
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.video_type.hint"), ChatFormatting.WHITE);
             }
         }
         return x + BTN + 4;
@@ -2813,7 +2837,7 @@ public class ImmersiveScreenScreen extends Screen {
         sendDisplayConfig(screen, cfg);
     }
 
-    private String screenKey() {
+    String screenKey() {
         return ClientConfig.key(currentServerKey(), target.area.dim, target.area.name, target.name);
     }
 
@@ -3245,6 +3269,7 @@ public class ImmersiveScreenScreen extends Screen {
         VrBridge.updateHandPanel();
         VrBridge.updateGripDrag();
         VrBridge.updateScreenResize();
+        VrBridge.updateStickTurn();
         fade = 1f;
         toolbarVisible = true;
 

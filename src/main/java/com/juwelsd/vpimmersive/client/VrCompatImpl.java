@@ -74,6 +74,10 @@ final class VrCompatImpl {
     private static float resizeStartDist;
     private static double resizeStartSize;
 
+    // right-stick turn edge state (snap turn)
+    private static boolean turnDeflected;
+    private static float turnSign;
+
     private VrCompatImpl() {}
 
     static boolean isVrActive() {
@@ -92,14 +96,6 @@ final class VrCompatImpl {
             }
         } catch (Throwable ignored) {
         }
-        try {
-            ClientConfig cfg = ClientConfig.get();
-            if (!cfg.vrFollow) {
-                cfg.vrFollow = true;
-                cfg.save();
-            }
-        } catch (Throwable ignored) {
-        }
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
@@ -108,7 +104,18 @@ final class VrCompatImpl {
         resizeActive = false;
         // If either trigger is already held when the viewer opens, require a fresh press.
         resizeBothPrev = true;
+        turnDeflected = false;
+        turnSign = 0f;
         clearDrag();
+        try {
+            ClientConfig cfg = ClientConfig.get();
+            // Saved "stop follow" pose is restored relative to where the player is now; when
+            // none is saved (or it would be more than 20 blocks away) start in follow mode.
+            if (!restoreSavedFixedPose(cfg)) {
+                cfg.vrFollow = true;
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     static void exit() {
@@ -120,6 +127,10 @@ final class VrCompatImpl {
         } catch (Throwable ignored) {
         }
         savedForceGuiSet = false;
+        try {
+            saveFixedPoseForExit();
+        } catch (Throwable ignored) {
+        }
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
@@ -131,6 +142,8 @@ final class VrCompatImpl {
         }
         resizeActive = false;
         resizeBothPrev = false;
+        turnDeflected = false;
+        turnSign = 0f;
         clearDrag();
     }
 
@@ -194,6 +207,69 @@ final class VrCompatImpl {
         }
         posOut[0] = fixedPos;
         rotOut[0] = fixedRot;
+    }
+
+    // ================================================================ fixed pose persistence (player-relative)
+
+    /** Rotation from the player's local frame (body yaw) into world space. */
+    private static Matrix4f playerYawMatrix(Minecraft mc) {
+        float yaw = mc != null && mc.player != null ? mc.player.getYRot() : 0f;
+        return new Matrix4f().rotationY((float) Math.toRadians(-yaw));
+    }
+
+    private static float[] rotationToArray(Matrix4f m) {
+        return new float[]{m.m00(), m.m01(), m.m02(), m.m10(), m.m11(), m.m12(), m.m20(), m.m21(), m.m22()};
+    }
+
+    private static Matrix4f rotationFromArray(float[] a) {
+        Matrix4f m = new Matrix4f();
+        m.m00(a[0]).m01(a[1]).m02(a[2]);
+        m.m10(a[3]).m11(a[4]).m12(a[5]);
+        m.m20(a[6]).m21(a[7]).m22(a[8]);
+        return m;
+    }
+
+    private static boolean restoreSavedFixedPose(ClientConfig cfg) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null) return false;
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active == null || active.target() == null || active.target().area == null) return false;
+        ClientConfig.VrFixedPose saved = cfg.vrFixedPoses.get(active.screenKey());
+        if (saved == null || saved.rot == null || saved.rot.length < 9) return false;
+        Vec3 feet = mc.player.position();
+        Matrix4f yawRot = playerYawMatrix(mc);
+        Vector3f local = new Vector3f((float) saved.dx, (float) saved.dy, (float) saved.dz);
+        yawRot.transformDirection(local);
+        Vec3 pos = new Vec3(feet.x + local.x, feet.y + local.y, feet.z + local.z);
+        if (pos.distanceTo(feet) > 20.0) return false;
+        fixedPos = pos;
+        fixedRot = new Matrix4f(yawRot).mul(rotationFromArray(saved.rot));
+        fixedInitialized = true;
+        cfg.vrFollow = false;
+        return true;
+    }
+
+    private static void saveFixedPoseForExit() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null) return;
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.vrFollow || !fixedInitialized || fixedPos == null || fixedRot == null) return;
+        ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active == null || active.target() == null || active.target().area == null) return;
+        Vec3 feet = mc.player.position();
+        Matrix4f yawRot = playerYawMatrix(mc);
+        Matrix4f inv = new Matrix4f(yawRot).invert();
+        Vector3f rel = new Vector3f(
+                (float) (fixedPos.x - feet.x), (float) (fixedPos.y - feet.y), (float) (fixedPos.z - feet.z));
+        inv.transformDirection(rel);
+        Matrix4f relRot = new Matrix4f(inv).mul(fixedRot);
+        ClientConfig.VrFixedPose pose = new ClientConfig.VrFixedPose();
+        pose.dx = rel.x;
+        pose.dy = rel.y;
+        pose.dz = rel.z;
+        pose.rot = rotationToArray(relRot);
+        cfg.vrFixedPoses.put(active.screenKey(), pose);
+        cfg.save();
     }
 
     static void onFollowChanged(boolean follow) {
@@ -392,8 +468,9 @@ final class VrCompatImpl {
      * (free-move stick, triggers) report zero. Activate INGAME alongside the normal sets for a
      * direct OpenVR read, then restore the normal sets before Vivecraft next polls inputs.
      */
-    private static boolean readIngameActions(VRInputAction stick, VRInputAction leftTrigger, VRInputAction rightTrigger,
-                                             float[] stickOut, boolean[] triggerOut) {
+    private static boolean readIngameActions(VRInputAction stick, VRInputAction rotate, VRInputAction leftTrigger,
+                                             VRInputAction rightTrigger, float[] stickOut, float[] rotateOut,
+                                             boolean[] triggerOut) {
         if (!ensureActionSetHandles()) return false;
         int base = countScreenSets();
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -407,6 +484,14 @@ final class VrCompatImpl {
                     if (VRInput.VRInput_GetAnalogActionData(stick.handle, analog, 0L) == 0 && analog.bActive()) {
                         stickOut[0] = analog.x();
                         stickOut[1] = analog.y();
+                        any = true;
+                    }
+                }
+                if (rotate != null && rotate.handle != 0L) {
+                    InputAnalogActionData analog = InputAnalogActionData.callocStack(stack);
+                    if (VRInput.VRInput_GetAnalogActionData(rotate.handle, analog, 0L) == 0 && analog.bActive()) {
+                        rotateOut[0] = analog.x();
+                        rotateOut[1] = analog.y();
                         any = true;
                     }
                 }
@@ -447,7 +532,7 @@ final class VrCompatImpl {
             VRInputAction action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveStrafe);
             if (action == null) return null;
             float[] axis = new float[2];
-            if (!readIngameActions(action, null, null, axis, new boolean[2])) return new float[]{0f, 0f};
+            if (!readIngameActions(action, null, null, null, axis, new float[2], new boolean[2])) return new float[]{0f, 0f};
             float x = MathUtils.applyDeadzone(axis[0], 0.05f);
             float y = MathUtils.applyDeadzone(axis[1], 0.05f);
             if (!dh.vrSettings.analogMovement) {
@@ -472,10 +557,68 @@ final class VrCompatImpl {
             VRInputAction right = dh.vr.getInputAction(mc.options.keyAttack);
             if (left == null && right == null) return null;
             boolean[] trig = new boolean[2];
-            if (!readIngameActions(null, left, right, new float[2], trig)) return new boolean[]{false, false};
+            if (!readIngameActions(null, null, left, right, new float[2], new float[2], trig)) return new boolean[]{false, false};
             return trig;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    private static float[] sampleTurnAxis() {
+        try {
+            if (!isVrActive()) return null;
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vr == null) return null;
+            VRInputAction action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveRotate);
+            if (action == null) return null;
+            float[] axis = new float[2];
+            if (!readIngameActions(null, action, null, null, new float[2], axis, new boolean[2])) return new float[]{0f, 0f};
+            return axis;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Right-stick turn while the viewer Screen owns the GUI: mirrors Vivecraft's own
+     * worldRotation handling (smooth turn uses the analog X with worldRotationXSensitivity,
+     * snap turn steps by worldRotationIncrement) and is gated by "allow move".
+     */
+    static void updateStickTurn() {
+        try {
+            ClientConfig cfg = ClientConfig.get();
+            if (!isVrActive() || !cfg.vrAllowMove) {
+                turnDeflected = false;
+                turnSign = 0f;
+                return;
+            }
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vrSettings == null) return;
+            float[] axis = sampleTurnAxis();
+            if (axis == null) return;
+            float x = MathUtils.applyDeadzone(axis[0], 0.05f);
+            float increment = dh.vrSettings.worldRotationIncrement;
+            if (increment == 0f) {
+                if (x != 0f) {
+                    float delta = dh.vrSettings.worldRotationXSensitivity * 10f * x;
+                    dh.vrSettings.worldRotation = (dh.vrSettings.worldRotation - delta) % 360f;
+                }
+                turnDeflected = false;
+                turnSign = 0f;
+            } else {
+                if (Math.abs(x) < 0.5f) {
+                    turnDeflected = false;
+                    turnSign = 0f;
+                    return;
+                }
+                float sign = Math.signum(x);
+                if (!turnDeflected || sign != turnSign) {
+                    dh.vrSettings.worldRotation = (dh.vrSettings.worldRotation - increment * sign) % 360f;
+                }
+                turnDeflected = true;
+                turnSign = sign;
+            }
+        } catch (Throwable ignored) {
         }
     }
 

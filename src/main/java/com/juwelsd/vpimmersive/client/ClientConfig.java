@@ -31,6 +31,15 @@ public final class ClientConfig {
     public boolean vrArmUiHidden = false;
     /** VR: allow left-stick movement while watching; desktop: allow WASD while holding E / observe. */
     public boolean vrAllowMove = false;
+    /** keys: server|dim|area|screen -> fixed floating-screen pose relative to the player (feet + body yaw). */
+    public Map<String, VrFixedPose> vrFixedPoses = new LinkedHashMap<>();
+
+    /** Saved "stop follow" screen pose relative to the player: offset from feet and local rotation. */
+    public static class VrFixedPose {
+        public double dx, dy, dz;
+        /** 3x3 rotation row-major, relative to the player's body yaw. */
+        public float[] rot;
+    }
 
     private ClientConfig() {}
 
@@ -51,6 +60,7 @@ public final class ClientConfig {
                 if (c != null) {
                     if (c.fit == null) c.fit = new LinkedHashMap<>();
                     if (c.stereo == null) c.stereo = new LinkedHashMap<>();
+                    if (c.vrFixedPoses == null) c.vrFixedPoses = new LinkedHashMap<>();
                     return c;
                 }
             }
