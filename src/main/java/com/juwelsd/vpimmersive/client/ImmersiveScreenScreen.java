@@ -841,21 +841,11 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void drawVideoInto(GuiGraphics g, int w, int h, float u1, float u2) {
         g.fill(0, 0, w, h, 0xFF000000);
-        boolean placeholder = isLocalPausedScreen(target) || localPaused;
         int texId = target.displayTextureId();
-        ResourceLocation tex;
-        int tw;
-        int th;
-        if (placeholder || texId < 0) {
-            // Locally paused (or stale after the screen moved on): show VideoPlayer's own placeholder.
-            tex = ScreenRenderer.textureIdentifier(-1);
-            tw = 960;
-            th = 540;
-        } else {
-            tex = ScreenRenderer.textureIdentifier(texId);
-            tw = Math.max(1, target.displayTextureWidth());
-            th = Math.max(1, target.displayTextureHeight());
-        }
+        if (texId < 0) return;
+        ResourceLocation tex = ScreenRenderer.textureIdentifier(texId);
+        int tw = Math.max(1, target.displayTextureWidth());
+        int th = Math.max(1, target.displayTextureHeight());
         float aspect = tw * Math.max(0.001f, u2 - u1) / (float) th;
 
         int drawX, drawY, drawW, drawH;
@@ -876,14 +866,12 @@ public class ImmersiveScreenScreen extends Screen {
         int br = (int) (brightness * 255f);
         int color = 0xFF000000 | (br << 16) | (br << 8) | br;
         ScreenRenderer.drawGuiTexturedQuad(g, tex, drawX, drawY, drawX + drawW, drawY + drawH, u1, u2, 0f, 1f, color);
-        if (!placeholder) {
-            try {
-                // Danmaku uses the whole window as its canvas so the scroll path follows the player's
-                // window/screen width instead of being clipped to a portrait/letterboxed video.
-                drawDanmakuFullscreen(g, w, h);
-                ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
-            } catch (Throwable ignored) {
-            }
+        try {
+            // Danmaku uses the whole window as its canvas so the scroll path follows the player's
+            // window/screen width instead of being clipped to a portrait/letterboxed video.
+            drawDanmakuFullscreen(g, w, h);
+            ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
+        } catch (Throwable ignored) {
         }
     }
 
