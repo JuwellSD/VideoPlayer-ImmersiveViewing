@@ -78,6 +78,97 @@ public class ImmersiveScreenScreen extends Screen {
 
     private static final String[] ICON_IDS = {"quality", "danmaku", "danmaku_settings", "cc", "manage", "queue", "video_type", "surface", "fit", "audio"};
 
+    // ---- 18x18 pixel icons (exported from tools/icon-editor.html; '#' = state tint, 'a'.. = palette)
+    private static final String[] ICON_LOCK = {
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "......######......",
+            "......######......",
+            "......######......",
+            "......######......",
+            ".....########.....",
+            ".....########.....",
+            ".....###aa###.....",
+            ".....###aa###.....",
+            ".....########.....",
+            ".....########.....",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+    };
+    private static final int[] ICON_LOCK_PALETTE = {
+            0xFF10151F,
+    };
+
+    private static final String[] ICON_PAUSE = {
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            ".....###..###.....",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+    };
+
+    private static final String[] ICON_PLAY = {
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            ".....##...........",
+            ".....##...........",
+            ".....####.........",
+            ".....######.......",
+            ".....########.....",
+            ".....########.....",
+            ".....######.......",
+            ".....####.........",
+            ".....##...........",
+            ".....##...........",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+    };
+
+    private static final String[] ICON_EYE = {
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "......######......",
+            "......######......",
+            "....####aa####....",
+            "....####aa####....",
+            "......######......",
+            "......######......",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
+    };
+    private static final int[] ICON_EYE_PALETTE = {
+            0xFF10151F,
+    };
+
     private final ClientVideoScreen target;
     private final ClientVideoArea area;
 
@@ -2077,32 +2168,46 @@ public class ImmersiveScreenScreen extends Screen {
         g.renderOutline(x, y, w, BTN, hover ? ACCENT : PANEL_BORDER);
     }
 
+    /**
+     * Draw an 18x18 pixel icon exported by tools/icon-editor.html.
+     * '.' = transparent, '#' = tinted with the current button state colour,
+     * 'a'..'z' = fixed colour from palette (in order of first appearance).
+     */
+    private void drawPixelIcon(GuiGraphics g, int x, int y, String[] rows, int[] palette, int tint) {
+        if (rows == null) return;
+        for (int row = 0; row < rows.length; row++) {
+            String line = rows[row];
+            if (line == null) continue;
+            for (int col = 0; col < line.length(); col++) {
+                char c = line.charAt(col);
+                if (c == '.' || c == ' ') continue;
+                int color;
+                if (c == '#') {
+                    color = tint;
+                } else if (palette != null && c >= 'a' && c <= 'z' && (c - 'a') < palette.length) {
+                    color = palette[c - 'a'];
+                } else {
+                    continue;
+                }
+                g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
+            }
+        }
+    }
+
     private void drawIconLock(GuiGraphics g, int x, int y, int color) {
-        int cx = x + BTN / 2;
-        g.fill(cx - 3, y + 4, cx + 3, y + 8, color);
-        g.fill(cx - 4, y + 8, cx + 4, y + 14, color);
-        g.fill(cx - 1, y + 10, cx + 1, y + 12, 0xFF10151F);
+        drawPixelIcon(g, x, y, ICON_LOCK, ICON_LOCK_PALETTE, color);
     }
 
     private void drawIconPause(GuiGraphics g, int x, int y, int color) {
-        int cx = x + BTN / 2, cy = y + BTN / 2;
-        g.fill(cx - 4, cy - 5, cx - 1, cy + 5, color);
-        g.fill(cx + 1, cy - 5, cx + 4, cy + 5, color);
+        drawPixelIcon(g, x, y, ICON_PAUSE, null, color);
     }
 
     private void drawIconPlay(GuiGraphics g, int x, int y, int color) {
-        int cx = x + BTN / 2, cy = y + BTN / 2;
-        g.fill(cx - 4, cy - 5, cx - 2, cy + 5, color);
-        g.fill(cx - 2, cy - 3, cx, cy + 3, color);
-        g.fill(cx, cy - 2, cx + 2, cy + 2, color);
-        g.fill(cx + 2, cy - 1, cx + 4, cy + 1, color);
+        drawPixelIcon(g, x, y, ICON_PLAY, null, color);
     }
 
     private void drawIconEye(GuiGraphics g, int x, int y, int color) {
-        int cx = x + BTN / 2, cy = y + BTN / 2;
-        g.fill(cx - 5, cy - 1, cx + 5, cy + 1, color);
-        g.fill(cx - 3, cy - 3, cx + 3, cy + 3, color);
-        g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFF10151F);
+        drawPixelIcon(g, x, y, ICON_EYE, ICON_EYE_PALETTE, color);
     }
 
     private void drawIcon(GuiGraphics g, int x, int y, int icon, int color) {
