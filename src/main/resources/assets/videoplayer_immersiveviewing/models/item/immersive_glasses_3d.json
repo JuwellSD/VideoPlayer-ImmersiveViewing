@@ -776,15 +776,6 @@
         10,
         2
       ],
-      "rotation": {
-        "angle": 0,
-        "axis": "y",
-        "origin": [
-          6,
-          9,
-          0
-        ]
-      },
       "faces": {
         "north": {
           "uv": [
@@ -845,24 +836,15 @@
     {
       "name": "right_lens_edge",
       "from": [
-        11,
+        8.5,
         8,
-        2
+        0
       ],
       "to": [
-        11.5,
+        9,
         10,
-        4
+        2
       ],
-      "rotation": {
-        "angle": -180,
-        "axis": "y",
-        "origin": [
-          10,
-          9,
-          2
-        ]
-      },
       "faces": {
         "north": {
           "uv": [
