@@ -104,174 +104,6 @@ public class ImmersiveScreenScreen extends Screen {
             0xFF10151F,
     };
 
-    private static final String[] ICON_LOCK_LOCKED = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_LOCK_LOCKED_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_LOCK_UNLOCKED = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_LOCK_UNLOCKED_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_AUDIO = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_AUDIO_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_DANMAKU_SETTINGS = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_DANMAKU_SETTINGS_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_MANAGE = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_MANAGE_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_QUEUE = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_QUEUE_PALETTE = {
-            0xFFF6F7FB,
-    };
-
-    private static final String[] ICON_CC = {
-            "..................",
-            "..................",
-            "..................",
-            "........#.........",
-            ".......##.........",
-            "......###.........",
-            ".....####..a.a....",
-            "..#######.a.a.a...",
-            "..#######.a.a.a...",
-            "..#######.a...a...",
-            "..#######.a...a...",
-            ".....####.........",
-            "......##a.........",
-            ".......#a.........",
-            "........a.........",
-"..................",
-"..................",
-"..................",
-    };
-    private static final int[] ICON_CC_PALETTE = {
-            0xFFF6F7FB,
-    };
-
     private static final String[] ICON_PAUSE = {
             "..................",
             "..................",
@@ -2517,8 +2349,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawIconLock(GuiGraphics g, int x, int y, int color) {
-        if (globalLocked) drawPixelIcon(g, x, y, ICON_LOCK_LOCKED, ICON_LOCK_LOCKED_PALETTE, color);
-        else drawPixelIcon(g, x, y, ICON_LOCK_UNLOCKED, ICON_LOCK_UNLOCKED_PALETTE, color);
+        drawPixelIcon(g, x, y, ICON_LOCK, ICON_LOCK_PALETTE, color);
     }
 
     private void drawIconPause(GuiGraphics g, int x, int y, int color) {
@@ -2546,10 +2377,27 @@ public class ImmersiveScreenScreen extends Screen {
                 g.fill(cx - 3, cy + 2, cx, cy + 5, color);
                 g.fill(cx - 3, cy - 1, cx + 3, cy, 0xFF10151F);
             }
-            case 2 -> drawPixelIcon(g, x, y, ICON_DANMAKU_SETTINGS, ICON_DANMAKU_SETTINGS_PALETTE, color);
-            case 3 -> drawPixelIcon(g, x, y, ICON_CC, ICON_CC_PALETTE, color);
-            case 4 -> drawPixelIcon(g, x, y, ICON_MANAGE, ICON_MANAGE_PALETTE, color);
-            case 5 -> drawPixelIcon(g, x, y, ICON_QUEUE, ICON_QUEUE_PALETTE, color);
+            case 2 -> { // settings
+                g.fill(cx - 3, cy - 3, cx + 3, cy + 3, color);
+                g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFF10151F);
+            }
+            case 3 -> { // CC: a single big C
+                g.pose().pushPose();
+                g.pose().translate(cx, cy - 5, 0);
+                g.pose().scale(1.5f, 1.5f, 1f);
+                g.drawString(font, "C", -4, 0, color, false);
+                g.pose().popPose();
+            }
+            case 4 -> { // manage: play triangle
+                g.fill(cx - 5, cy - 4, cx, cy, color);
+                g.fill(cx - 5, cy, cx, cy + 4, color);
+            }
+            case 5 -> { // queue: list lines + play
+                g.fill(cx - 5, cy - 5, cx + 2, cy - 3, color);
+                g.fill(cx - 5, cy - 1, cx + 2, cy + 1, color);
+                g.fill(cx - 5, cy + 3, cx, cy + 5, color);
+                g.fill(cx + 3, cy - 2, cx + 5, cy + 2, color);
+            }
             case 6 -> { // video type
                 g.renderOutline(cx - 5, cy - 3, 5, 6, color);
                 g.fill(cx + 1, cy - 3, cx + 5, cy + 3, color);
@@ -2562,7 +2410,11 @@ public class ImmersiveScreenScreen extends Screen {
                 g.renderOutline(cx - 5, cy - 4, 10, 8, color);
                 g.fill(cx - 3, cy - 2, cx + 3, cy + 2, color);
             }
-            case 9 -> drawPixelIcon(g, x, y, ICON_AUDIO, ICON_AUDIO_PALETTE, color);
+            case 9 -> { // audio
+                g.fill(cx - 4, cy - 2, cx - 1, cy + 2, color);
+                g.fill(cx - 1, cy - 4, cx + 2, cy + 4, color);
+                g.fill(cx + 3, cy - 1, cx + 5, cy + 1, color);
+            }
             case 10 -> { // VR settings
                 g.drawString(font, "VR", cx - 6, cy - 4, color, false);
             }
