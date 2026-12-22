@@ -16,6 +16,8 @@ public final class ClientConfig {
     private static ClientConfig instance;
 
     public boolean audioExclusive = false;
+    /** Debug mode: show every toolbar button in both desktop and VR mode regardless of platform. */
+    public boolean debug = false;
     /** keys: server|dim|area|screen -> "stretch" / "auto" */
     public Map<String, String> fit = new LinkedHashMap<>();
     /** keys: server|dim|area|screen -> "2d" / "3d" (local-only video type override) */

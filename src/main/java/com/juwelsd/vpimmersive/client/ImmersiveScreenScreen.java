@@ -1644,8 +1644,8 @@ public class ImmersiveScreenScreen extends Screen {
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn2"), ChatFormatting.RED);
         }
 
-        // right: temporary observe (desktop only; not usable as a 2D overlay in VR)
-        if (!VrBridge.isVrActive()) {
+        // right: temporary observe (desktop only; debug mode shows it in VR too)
+        if (!VrBridge.isVrActive() || ClientConfig.get().debug) {
             int ox = observeButtonX(), oy = 10;
             boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
             drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
@@ -1743,7 +1743,7 @@ public class ImmersiveScreenScreen extends Screen {
             bx = drawIconButton(g, bx, rowY, mouseX, mouseY, id, iconIndex(id), iconColor(id),
                     iconLockAffected(id), iconTitle(id));
         }
-        if (VrBridge.isVrActive()) {
+        if (VrBridge.isVrActive() || ClientConfig.get().debug) {
             drawVrHideButton(g, width - BTN - 8, rowY, mouseX, mouseY);
         }
         // Shortcut badges: second pass after all icons so neighbouring icons never overdraw them.
@@ -1790,7 +1790,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private List<String> activeIconIds() {
         List<String> list = new ArrayList<>(List.of(ICON_IDS));
-        if (VrBridge.isVrActive()) list.add("vr_settings");
+        if (VrBridge.isVrActive() || ClientConfig.get().debug) list.add("vr_settings");
         return list;
     }
 
@@ -2656,7 +2656,8 @@ public class ImmersiveScreenScreen extends Screen {
                 globalLocked = !globalLocked;
                 return true;
             }
-            if (!VrBridge.isVrActive() && isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
+            if ((!VrBridge.isVrActive() || ClientConfig.get().debug)
+                    && isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
                 observingHold = true;
                 startObserveLook();
                 return true;
@@ -2708,7 +2709,8 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             bx += SLIDER_BRI_W + 6;
-            if (VrBridge.isVrActive() && inside(mx, my, width - BTN - 8, rowY, BTN, BTN)) {
+            if ((VrBridge.isVrActive() || ClientConfig.get().debug)
+                    && inside(mx, my, width - BTN - 8, rowY, BTN, BTN)) {
                 onIconClick("vr_hide");
                 return true;
             }
