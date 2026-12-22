@@ -3,12 +3,16 @@ package com.juwelsd.vpimmersive.client;
 import com.juwelsd.vpimmersive.ImmersiveViewingMod;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(value = ImmersiveViewingMod.MOD_ID, dist = Dist.CLIENT)
 public final class ImmersiveViewingClient {
-    public ImmersiveViewingClient(IEventBus modBus) {
+    public ImmersiveViewingClient(IEventBus modBus, ModContainer container) {
+        container.registerExtensionPoint(IConfigScreenFactory.class,
+                (minecraft, parent) -> new ClientConfigScreen(parent));
         modBus.addListener(ClientEvents::onAddLayers);
         modBus.addListener(ImmersiveViewingClient::registerClientPayloads);
         var bus = NeoForge.EVENT_BUS;

@@ -389,6 +389,7 @@ public class ImmersiveScreenScreen extends Screen {
     private String vrSliderDrag = "";
     private boolean armUiHidden = false;
     private boolean vrScreenHidden = false;
+    private boolean wasVrActive = false;
     /** WASD held states tracked directly because an open Screen swallows KeyMapping ticks. */
     private boolean moveKeyUp, moveKeyDown, moveKeyLeft, moveKeyRight;
     /** Local-only pause: only this client's decoder is paused; other players and the server keep playing. */
@@ -1350,9 +1351,21 @@ public class ImmersiveScreenScreen extends Screen {
         if (area != null && area != target.area && AudioExclusive.isActive()) {
             AudioExclusive.apply(target);
         }
+        // Detect a VR -> desktop hot switch and close VR-only floating windows that would
+        // otherwise linger (and be unusable) in desktop mode.
+        boolean vrNow = VrBridge.isVrActive();
+        if (wasVrActive && !vrNow) {
+            vrSettingsOpen = false;
+            vrSliderDrag = "";
+            if ("vr_hide".equals(openMenu)) {
+                openMenu = null;
+                popupBounds = null;
+            }
+        }
+        wasVrActive = vrNow;
         // Arm-UI hiding is a VR-only preference: on desktop the UI must stay usable, and when VR
         // becomes active again the player's remembered preference takes over.
-        if (VrBridge.isVrActive()) {
+        if (vrNow) {
             armUiHidden = ClientConfig.get().vrArmUiHidden;
             renderVrMode(g, mouseX, mouseY, partialTick);
             return;
