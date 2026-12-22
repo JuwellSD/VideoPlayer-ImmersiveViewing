@@ -129,6 +129,8 @@ The global lock only restricts actions that affect other players; local options 
 | `E` (hold) | Enter temporary observe (auto-disabled if E is a movement key) |
 | `ESC` | Close the current panel, or exit the viewer |
 
+> Buttons with a keyboard shortcut show a small key badge in their bottom-right corner (white background, black text); the progress bar and volume/brightness sliders do not show badges, and badges are hidden in VR mode because shortcuts are disabled there.
+
 > Modal panels (Quality, Message Display) support ↑/↓ selection and Enter to confirm, as well as direct mouse clicks.
 
 ### Message Display (Chat Box)

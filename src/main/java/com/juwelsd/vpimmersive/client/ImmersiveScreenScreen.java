@@ -1133,6 +1133,9 @@ public class ImmersiveScreenScreen extends Screen {
         // left edge bottom->top
         len = Math.min(Math.max(remaining, 0), seg);
         if (len > 0) g.fill(rx, ry + size - thick - len, rx + thick, ry + size - thick, LOCK_RING);
+        // This standalone overlay redraws the lock button/ring over the top bar; draw the badge
+        // last so it appears together with the icon and is never covered by the progress ring.
+        drawShortcutBadge(g, x, y, "Q");
     }
 
     /** Progress this client should show when resuming the given playback. */
@@ -1660,6 +1663,17 @@ public class ImmersiveScreenScreen extends Screen {
                 }
             }
         }
+
+        // Shortcut badges are drawn after every top-bar button so they stay in the toolbar
+        // layer and are never cut by a later-drawn button.
+        if (!VrBridge.isVrActive()) {
+            drawShortcutBadge(g, lx, ly, "Q");
+            drawShortcutBadge(g, chx, ly, "T");
+            drawShortcutBadge(g, px, sy, "Space");
+            if (!observeKeyConflict()) {
+                drawShortcutBadge(g, observeButtonX(), 10, "E");
+            }
+        }
     }
 
     private int pauseButtonX() {
@@ -1732,6 +1746,47 @@ public class ImmersiveScreenScreen extends Screen {
         if (VrBridge.isVrActive()) {
             drawVrHideButton(g, width - BTN - 8, rowY, mouseX, mouseY);
         }
+        // Shortcut badges: second pass after all icons so neighbouring icons never overdraw them.
+        if (!VrBridge.isVrActive()) {
+            int bbx = 12 + SLIDER_VOL_W + 6 + SLIDER_BRI_W + 6;
+            for (String id : activeIconIds()) {
+                String key = iconShortcutKey(id);
+                if (key != null) drawShortcutBadge(g, bbx, rowY, key);
+                bbx += BTN + 4;
+            }
+        }
+    }
+
+    /** Hard-coded keyboard shortcut for a bottom-bar icon, or null if it has none. */
+    private String iconShortcutKey(String id) {
+        return switch (id) {
+            case "quality" -> "F";
+            case "danmaku" -> "D";
+            case "cc" -> "C";
+            case "manage" -> "S";
+            case "audio" -> "M";
+            default -> null;
+        };
+    }
+
+    /**
+     * White square key badge at the button's bottom-right corner (black MC font, no shadow).
+     * Single-character badges stick out at most 1px to the right so they never reach the next
+     * bottom-bar icon; longer labels (Space) grow rightward and are clamped inside the screen.
+     */
+    private void drawShortcutBadge(GuiGraphics g, int buttonX, int buttonY, String key) {
+        if (VrBridge.isVrActive() || key == null || key.isEmpty()) return;
+        int tw = font.width(key);
+        int bw = tw + 4;
+        int bh = 9;
+        int bbx = buttonX + BTN - 7;
+        if (key.length() == 1) {
+            bbx = Math.min(bbx, buttonX + BTN + 1 - bw);
+        }
+        bbx = Math.max(2, Math.min(bbx, width - bw - 2));
+        int bby = Math.max(2, Math.min(buttonY + BTN - 8, height - bh - 2));
+        g.fill(bbx, bby, bbx + bw, bby + bh, 0xFFFFFFFF);
+        g.drawString(font, key, bbx + 2, bby + 1, 0xFF000000, false);
     }
 
     private List<String> activeIconIds() {
@@ -1836,14 +1891,7 @@ public class ImmersiveScreenScreen extends Screen {
         drawIcon(g, x, y, icon, color);
         if (hover && barTooltipsAllowed()) {
             Component tip = title.copy();
-            String key = switch (id) {
-                case "quality" -> "F";
-                case "danmaku" -> "D";
-                case "cc" -> "C";
-                case "manage" -> "S";
-                case "audio" -> "M";
-                default -> null;
-            };
+            String key = iconShortcutKey(id);
             if (key != null && !VrBridge.isVrActive()) {
                 tip = withShortcut(tip, key, false);
             }
