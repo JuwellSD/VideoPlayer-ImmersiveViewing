@@ -369,6 +369,9 @@ public class ImmersiveScreenScreen extends Screen {
     private double lastMouseX = -1, lastMouseY = -1;
     private boolean cursorHidden = false;
     private double observeCursorX, observeCursorY;
+    /** Vanilla HUD hiding while the viewer is open (restored on close/disconnect). */
+    private static boolean savedHideGui = false;
+    private static boolean hideGuiOverridden = false;
 
     // popup menu
     private String openMenu = null;
@@ -513,6 +516,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
         }
         VrBridge.enter();
+        hideVanillaGui();
         if (minecraft != null && minecraft.player != null) {
             ClientState.setWatching(minecraft.player.getUUID(), true);
         }
@@ -1245,7 +1249,33 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
 
+    private static void hideVanillaGui() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.options == null) return;
+            if (!hideGuiOverridden) {
+                savedHideGui = mc.options.hideGui;
+                hideGuiOverridden = true;
+            }
+            mc.options.hideGui = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Restores the player's original F1/hideGui state once the viewer is gone. */
+    static void restoreVanillaGui() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (hideGuiOverridden && mc != null && mc.options != null) {
+                mc.options.hideGui = savedHideGui;
+            }
+        } catch (Throwable ignored) {
+        }
+        hideGuiOverridden = false;
+    }
+
     private void finishCleanup() {
+        restoreVanillaGui();
         observingHold = false;
         moveKeyUp = moveKeyDown = moveKeyLeft = moveKeyRight = false;
         VrBridge.exit();

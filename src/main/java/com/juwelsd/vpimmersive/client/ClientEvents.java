@@ -308,6 +308,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientState.clearAll();
+        ImmersiveScreenScreen.restoreVanillaGui();
         ImmersiveScreenScreen.clearLocalPause();
         AudioExclusive.restore();
     }
@@ -317,6 +318,7 @@ public final class ClientEvents {
         Minecraft mc = Minecraft.getInstance();
         ImmersiveScreenScreen.tickLocalPause(mc);
         ImmersiveScreenScreen active = ClientState.activeScreen();
+        if (active == null) ImmersiveScreenScreen.restoreVanillaGui();
         if (active != null && mc.screen != active) {
             active.closeViewer(false);
         }
