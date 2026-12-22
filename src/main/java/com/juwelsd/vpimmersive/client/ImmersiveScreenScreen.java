@@ -1785,8 +1785,9 @@ public class ImmersiveScreenScreen extends Screen {
         }
         bbx = Math.max(2, Math.min(bbx, width - bw - 2));
         int bby = Math.max(2, Math.min(buttonY + BTN - 8, height - bh - 2));
-        g.fill(bbx, bby, bbx + bw, bby + bh, 0xFFFFFFFF);
-        g.drawString(font, key, bbx + 2, bby + 1, 0xFF000000, false);
+        // 35% opacity badge (alpha 0x59) so it never hides the icon behind it.
+        g.fill(bbx, bby, bbx + bw, bby + bh, 0x59FFFFFF);
+        g.drawString(font, key, bbx + 2, bby + 1, 0x59000000, false);
     }
 
     private List<String> activeIconIds() {
