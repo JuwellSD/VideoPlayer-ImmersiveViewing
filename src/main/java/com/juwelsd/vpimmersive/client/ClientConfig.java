@@ -52,6 +52,12 @@ public final class ClientConfig {
     public int vrSubtitleScreen = 1;
     /** Show CC subtitles on the VR arm UI (default on). */
     public boolean vrSubtitleArm = true;
+    /** Remembered CC subtitle preference: true if the user's last choice was a subtitle track (auto re-enable). */
+    public boolean ccSubtitleEnabled = false;
+    /** Last selected CC subtitle identity, used to prefer the same subtitle on future videos. */
+    public String ccSubtitleKey = "";
+    public String ccSubtitleLabel = "";
+    public String ccSubtitleLanguage = "";
     /** keys: server|dim|area|screen -> fixed floating-screen pose relative to the player (feet + body yaw). */
     public Map<String, VrFixedPose> vrFixedPoses = new LinkedHashMap<>();
 
@@ -93,6 +99,9 @@ public final class ClientConfig {
                         c.chatDisplayLength = -1;
                     }
                     if (c.chatLatestCount < 1 || c.chatLatestCount > 7) c.chatLatestCount = 2;
+                    if (c.ccSubtitleKey == null) c.ccSubtitleKey = "";
+                    if (c.ccSubtitleLabel == null) c.ccSubtitleLabel = "";
+                    if (c.ccSubtitleLanguage == null) c.ccSubtitleLanguage = "";
                     if (c.configVersion < 2) {
                         // v2: VR CC subtitles default to both targets on (floating screen = bottom-inside).
                         c.vrSubtitleScreen = 1;

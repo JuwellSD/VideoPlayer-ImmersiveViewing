@@ -1380,6 +1380,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (area != null && area != target.area && AudioExclusive.isActive()) {
             AudioExclusive.apply(target);
         }
+        applySubtitlePreference();
         // Detect a VR -> desktop hot switch and close VR-only floating windows that would
         // otherwise linger (and be unusable) in desktop mode.
         boolean vrNow = VrBridge.isVrActive();
@@ -3097,8 +3098,20 @@ public class ImmersiveScreenScreen extends Screen {
                 }
                 if (playback != null) {
                     ClientSubtitleController sub = playback.subtitles();
-                    if (idx == 0) sub.select("");
-                    else if (sub.options().size() > idx - 1) sub.select(sub.options().get(idx - 1).key());
+                    ClientConfig cfg = ClientConfig.get();
+                    if (idx == 0) {
+                        sub.select("");
+                        cfg.ccSubtitleEnabled = false;
+                        cfg.save();
+                    } else if (sub.options().size() > idx - 1) {
+                        ClientSubtitleController.Option chosen = sub.options().get(idx - 1);
+                        sub.select(chosen.key());
+                        cfg.ccSubtitleEnabled = true;
+                        cfg.ccSubtitleKey = chosen.key() == null ? "" : chosen.key();
+                        cfg.ccSubtitleLabel = chosen.label() == null ? "" : chosen.label();
+                        cfg.ccSubtitleLanguage = chosen.language() == null ? "" : chosen.language();
+                        cfg.save();
+                    }
                 }
                 return;
             }
@@ -3568,6 +3581,61 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ CC subtitle layers (desktop / arm UI / floating screen)
 
+    /** True when the current playback has a non-off CC subtitle track selected. */
+    private boolean ccSubtitleActive() {
+        try {
+            ClientVideoScreen playback = target == null ? null : target.getScreen();
+            return playback != null && playback.subtitles().hasSelectedTrack();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Restores the player's remembered CC subtitle preference: when the last choice was a subtitle
+     * track, automatically selects the same subtitle identity if available, otherwise a random
+     * available subtitle. If a video has no subtitles yet, the preference stays enabled so the
+     * next video with subtitles will pick one; only an explicit "off" choice disables it.
+     */
+    private void applySubtitlePreference() {
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.ccSubtitleEnabled) return;
+        try {
+            ClientVideoScreen playback = target == null ? null : target.getScreen();
+            if (playback == null) return;
+            ClientSubtitleController sub = playback.subtitles();
+            if (!sub.availableForCurrentVideo() || sub.hasSelectedTrack()) return;
+            List<ClientSubtitleController.Option> opts = sub.options();
+            if (opts.isEmpty()) return;
+            ClientSubtitleController.Option chosen = null;
+            if (cfg.ccSubtitleKey != null && !cfg.ccSubtitleKey.isEmpty()) {
+                for (ClientSubtitleController.Option o : opts) {
+                    if (cfg.ccSubtitleKey.equals(o.key())) { chosen = o; break; }
+                }
+            }
+            if (chosen == null && cfg.ccSubtitleLanguage != null && !cfg.ccSubtitleLanguage.isEmpty()) {
+                for (ClientSubtitleController.Option o : opts) {
+                    if (o.language() != null && cfg.ccSubtitleLanguage.equalsIgnoreCase(o.language())) { chosen = o; break; }
+                }
+            }
+            if (chosen == null && cfg.ccSubtitleLabel != null && !cfg.ccSubtitleLabel.isEmpty()) {
+                for (ClientSubtitleController.Option o : opts) {
+                    if (o.label() != null && cfg.ccSubtitleLabel.equalsIgnoreCase(o.label())) { chosen = o; break; }
+                }
+            }
+            if (chosen == null) {
+                chosen = opts.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(opts.size()));
+            }
+            sub.select(chosen.key());
+            cfg.ccSubtitleKey = chosen.key() == null ? "" : chosen.key();
+            cfg.ccSubtitleLabel = chosen.label() == null ? "" : chosen.label();
+            cfg.ccSubtitleLanguage = chosen.language() == null ? "" : chosen.language();
+            cfg.save();
+        } catch (Throwable ignored) {
+        }
+    }
+
+
     private List<ClientDanmakuController.RenderableDanmaku> subtitleItems(float canvasW, float canvasH) {
         try {
             ClientVideoScreen playback = target == null ? null : target.getScreen();
@@ -3789,7 +3857,7 @@ public class ImmersiveScreenScreen extends Screen {
                 // VR: always lifted above the bottom UI area; title text is replaced by chat.
                 drawChatOverlay(g, chatBottom, TOP_BAR_H + 4, now);
             }
-            if (!chatEnabled) {
+            if (!chatEnabled && !ccSubtitleActive()) {
                 int cy = height / 2 - 24;
                 g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
                 if (target.name != null && !target.name.isBlank()) {
