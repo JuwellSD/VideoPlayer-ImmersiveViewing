@@ -1770,21 +1770,19 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     /**
-     * White square key badge at the button's bottom-right corner (black MC font, no shadow).
-     * Single-character badges stick out at most 1px to the right so they never reach the next
-     * bottom-bar icon; longer labels (Space) grow rightward and are clamped inside the screen.
+     * White square key badge centered on the button's bottom-right corner (black MC font,
+     * no shadow), clamped so it always remains inside the screen.
      */
     private void drawShortcutBadge(GuiGraphics g, int buttonX, int buttonY, String key) {
         if (VrBridge.isVrActive() || key == null || key.isEmpty()) return;
         int tw = font.width(key);
         int bw = tw + 4;
         int bh = 9;
-        int bbx = buttonX + BTN - 7;
-        if (key.length() == 1) {
-            bbx = Math.min(bbx, buttonX + BTN + 1 - bw);
-        }
+        // Center the badge exactly on the button's bottom-right corner so only its top-left
+        // quarter overlaps the icon and the rest sticks out beyond the button.
+        int bbx = Math.round(buttonX + BTN - bw / 2f);
         bbx = Math.max(2, Math.min(bbx, width - bw - 2));
-        int bby = Math.max(2, Math.min(buttonY + BTN - 8, height - bh - 2));
+        int bby = Math.max(2, Math.min(buttonY + BTN - bh / 2, height - bh - 2));
         // 35% opacity background (alpha 0x59), 60% opacity black text (alpha 0x99).
         g.fill(bbx, bby, bbx + bw, bby + bh, 0x59FFFFFF);
         g.drawString(font, key, bbx + 2, bby + 1, 0x99000000, false);
