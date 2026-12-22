@@ -85,7 +85,7 @@ From left to right:
 4. **Quality**: Opens a quality selection modal. You can pick a local quality for the current screen or change the "screen quality limit" that affects everyone (the latter is subject to the global lock). Higher quality on some platforms requires signing in to the platform account. The admin command `/videoplayer boot` is provided by VideoPlayer.
 5. **Danmaku Toggle**: Local on/off switch for danmaku.
 6. **Danmaku Settings**: All local danmaku options supported by VideoPlayer (display range, blocked types, density, rolling speed, opacity, scale, bottom guard, etc.).
-7. **CC Subtitles**: Select an available subtitle track or turn subtitles off.
+7. **CC Subtitles**: Select an available subtitle track or turn subtitles off; in VR/debug mode the menu also has two display targets at the bottom: "Floating Screen: Off/Bottom/Hanging" and "Arm UI: On/Off" (both can be on; default is arm UI only). Subtitles lift above the bottom UI when it appears; in the VR arm UI they float above the bottom UI (or drop to the bottom when the arm UI is hidden, keeping the original margin); the floating screen can show them at the bottom or hanging just below the screen in the same plane.
 8. **Playback Control**: Sync Progress, Vote Skip, Force Skip.
 9. **Video Type**: 2D / 3D. You can set a local override, follow the global value, or change the screen's global value (global options are subject to the global lock).
 10. **Display Surface**: Flat / 360 Sphere (360 requires the screen to have a sphere preset configured; changes the screen's global setting and is subject to the global lock).
@@ -131,7 +131,7 @@ The global lock only restricts actions that affect other players; local options 
 
 > Buttons with a keyboard shortcut show a small key badge in their bottom-right corner (white background, black text); the progress bar and volume/brightness sliders do not show badges, and badges are hidden in VR mode because shortcuts are disabled there.
 
-> Modal panels (Quality, Message Display) support ↑/↓ selection and Enter to confirm, as well as direct mouse clicks.
+> Modal panels (Quality, Message Display) opened with their shortcuts (F / T) support ↑/↓ selection and Enter; Message Display also supports ←/→ to adjust "Latest message limit". Opened with the mouse they show no keyboard focus and arrow keys are ignored; mouse clicks still work.
 
 ### Message Display (Chat Box)
 
@@ -142,12 +142,12 @@ The vanilla chat box is covered by the fullscreen video, so Message Display lets
   - Chat messages: messages with a chat source (normal player chat, `/say`, private messages, team messages, emote commands, etc.);
   - System messages: all other vanilla chat messages (join/leave, death messages, command feedback, server announcements, VideoPlayer vote-skip broadcasts, etc.);
   - Action-bar messages above the hotbar never enter the chat box.
-- **Display Length**: Normal / Latest 1 / Latest 2 / Latest 3 messages only.
+- **Display Length**: Normal / Only show the latest messages; when the latter is selected, the "Latest message limit: ◀ N ▶" row sets 1–7 (default 2; greyed out and unclickable while disabled).
   - Normal: no fixed limit; as many lines as fit are stacked from bottom to top;
   - Latest N: only the latest N messages are kept; when a new message arrives, the overflow old message disappears immediately (no fade); without new messages, messages fade naturally from their arrival time;
   - Each message follows vanilla timing: about 10 seconds total, with the last ~2 seconds fading out along the vanilla curve (background and text fade together).
 - **Position**: On desktop it is anchored to the bottom-left corner of the window, using vanilla-style translucent backgrounds, colors, and wrapping. It is always drawn above the video and below all UI (toolbars and popups cover it).
-- **VR**: The chat bar is shown in the arm UI, always lifted above the bottom UI area. When chat display is enabled, the hand UI's centered "Immersive Viewing + screen name" title is hidden and replaced by the chat bar. When the arm UI is hidden, the chat bar is still shown, flush with the bottom of the arm UI.
+- **VR**: The chat bar is shown in the arm UI, always lifted above the bottom UI area. When chat display is enabled, the hand UI's centered "Immersive Viewing + screen name" title is hidden and replaced by the chat bar. When the arm UI is hidden, the chat bar is still shown, flush with the bottom of the arm UI. If arm-UI CC subtitles are also showing, the chat bar instantly moves above the subtitles and returns when they disappear.
 - The chat bar is hidden while a modal panel is open or while observing. It starts collecting messages fresh each time you enter the viewer.
 - Settings are stored in the local config globally (not per screen).
 

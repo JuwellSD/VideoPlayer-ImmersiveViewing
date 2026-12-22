@@ -4116,9 +4116,11 @@ public class ImmersiveScreenScreen extends Screen {
         if (keyCode == 263 || keyCode == 262) { // LEFT / RIGHT
             if (isKeyRepeat(keyCode)) return true;
             if (chatKeySel == 6 && cfg.chatLatestOnly) {
-                int delta = keyCode == 263 ? -1 : 1;
-                cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount + delta, 1, 7);
-                cfg.save();
+                int next = Mth.clamp(cfg.chatLatestCount + (keyCode == 263 ? -1 : 1), 1, 7);
+                if (next != cfg.chatLatestCount) {
+                    cfg.chatLatestCount = next;
+                    cfg.save();
+                }
             }
             return true;
         }
@@ -4175,13 +4177,17 @@ public class ImmersiveScreenScreen extends Screen {
         if (inside(mx, my, innerX, countRowY, innerW, BTN)) {
             if (cfg.chatLatestOnly) {
                 if (inside(mx, my, leftX, countRowY, CHAT_ARROW_W, BTN)) {
-                    cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount - 1, 1, 7);
+                    if (cfg.chatLatestCount > 1) {
+                        cfg.chatLatestCount--;
+                        cfg.save();
+                    }
                     if (chatKeyMode) chatKeySel = 6;
-                    cfg.save();
                 } else if (inside(mx, my, rightX, countRowY, CHAT_ARROW_W, BTN)) {
-                    cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount + 1, 1, 7);
+                    if (cfg.chatLatestCount < 7) {
+                        cfg.chatLatestCount++;
+                        cfg.save();
+                    }
                     if (chatKeyMode) chatKeySel = 6;
-                    cfg.save();
                 }
             }
             return true;
