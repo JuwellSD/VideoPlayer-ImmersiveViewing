@@ -17,6 +17,7 @@ public final class ClientConfig {
 
     public boolean audioExclusive = false;
     /** Debug mode: show every toolbar button in both desktop and VR mode regardless of platform. */
+    public int configVersion = 0;
     public boolean debug = false;
     /** Debug-only: render the viewer UI as the VR arm UI on desktop (valid only while debug is on). */
     public boolean debugVrUi = false;
@@ -48,7 +49,7 @@ public final class ClientConfig {
     /** Legacy v1 field (0=normal, 1-3=latest N); migrated to chatLatestOnly/chatLatestCount and saved as -1. */
     public int chatDisplayLength = -1;
     /** VR CC subtitle display target on the floating screen: 0=off, 1=bottom inside screen, 2=hanging below screen. */
-    public int vrSubtitleScreen = 0;
+    public int vrSubtitleScreen = 1;
     /** Show CC subtitles on the VR arm UI (default on). */
     public boolean vrSubtitleArm = true;
     /** keys: server|dim|area|screen -> fixed floating-screen pose relative to the player (feet + body yaw). */
@@ -92,7 +93,12 @@ public final class ClientConfig {
                         c.chatDisplayLength = -1;
                     }
                     if (c.chatLatestCount < 1 || c.chatLatestCount > 7) c.chatLatestCount = 2;
-                    if (c.vrSubtitleScreen < 0 || c.vrSubtitleScreen > 2) c.vrSubtitleScreen = 0;
+                    if (c.configVersion < 2) {
+                        // v2: VR CC subtitles default to both targets on (floating screen = bottom-inside).
+                        c.vrSubtitleScreen = 1;
+                        c.configVersion = 2;
+                    }
+                    if (c.vrSubtitleScreen < 0 || c.vrSubtitleScreen > 2) c.vrSubtitleScreen = 1;
                     if (Double.isNaN(c.vrSoftDelay) || Double.isInfinite(c.vrSoftDelay)) c.vrSoftDelay = 0.18;
                     c.vrSoftDelay = Math.max(0.05, Math.min(0.50, Math.round(c.vrSoftDelay * 100.0) / 100.0));
                     return c;
@@ -101,7 +107,9 @@ public final class ClientConfig {
         } catch (Exception e) {
             ImmersiveViewingMod.LOGGER.warn("Failed to read immersive viewing config", e);
         }
-        return new ClientConfig();
+        ClientConfig fresh = new ClientConfig();
+        fresh.configVersion = 2;
+        return fresh;
     }
 
     public void save() {

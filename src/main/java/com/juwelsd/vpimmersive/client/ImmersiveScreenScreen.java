@@ -1351,6 +1351,15 @@ public class ImmersiveScreenScreen extends Screen {
         return cfg.debug && cfg.debugVrUi;
     }
 
+    /** In VR-style UI keep popups open after choosing an option (VR clicking is expensive). */
+    private void closePopupIfNotVrStyle() {
+        if (!vrUiStyle()) {
+            openMenu = null;
+            popupBounds = null;
+            popupRows.clear();
+        }
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
@@ -2984,8 +2993,7 @@ public class ImmersiveScreenScreen extends Screen {
                 cfg.vrScreenHidden = vrScreenHidden;
                 cfg.save();
             }
-            openMenu = null;
-            popupBounds = null;
+            closePopupIfNotVrStyle();
             return;
         }
         switch (id) {
@@ -2999,8 +3007,7 @@ public class ImmersiveScreenScreen extends Screen {
                 }
             }
             case "fit" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if (target == null || action == null) return;
                 switch (action) {
                     case "local_stretch" -> ClientConfig.get().setFit(screenKey(), true);
@@ -3016,8 +3023,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "manage" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
                 } else if (idx == 1) {
@@ -3028,8 +3034,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "video_type" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if (target == null || action == null) return;
                 switch (action) {
                     case "local_2d" -> ClientConfig.get().setStereoOverride(screenKey(), false);
@@ -3045,8 +3050,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "surface" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if (!globalLocked && target != null && canScreen(VideoPermissionAction.UPDATE_SCREEN)) {
                     boolean wantSphere = idx == 1;
                     if ((target.surface == ScreenSurface.SPHERE_360) != wantSphere && (wantSphere ? target.spherePreset : true)) toggleSurface(target);
@@ -3054,8 +3058,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "quality" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if (playback == null || action == null || VideoPlayerClient.config == null) return;
                 boolean bili = isBili(playback);
                 boolean yt = isYouTube(playback);
@@ -3079,8 +3082,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "cc" -> {
-                openMenu = null;
-                popupBounds = null;
+                closePopupIfNotVrStyle();
                 if ("cc_screen".equals(action)) {
                     ClientConfig cfg = ClientConfig.get();
                     cfg.vrSubtitleScreen = (cfg.vrSubtitleScreen + 1) % 3;
@@ -3102,8 +3104,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             default -> {}
         }
-        openMenu = null;
-        popupBounds = null;
+        closePopupIfNotVrStyle();
     }
 
     // ================================================================ base actions
@@ -3517,7 +3518,7 @@ public class ImmersiveScreenScreen extends Screen {
             draggingSlider = "";
             dragProgressMs = -1;
             popupBounds = null;
-            openMenu = null;
+            if (!vrUiStyle() || !"vr_hide".equals(openMenu)) openMenu = null;
         }
     }
 
@@ -4315,8 +4316,10 @@ public class ImmersiveScreenScreen extends Screen {
             if (selectable.isEmpty()) return true;
             int idx = selectable.contains(qualityKeySel) ? qualityKeySel : selectable.get(0);
             MenuItem it = items.get(idx);
-            qualityPanelOpen = false;
-            qualityRows.clear();
+            if (!vrUiStyle()) {
+                qualityPanelOpen = false;
+                qualityRows.clear();
+            }
             onMenuClick("quality", idx, it.action());
             return true;
         }
@@ -4333,8 +4336,10 @@ public class ImmersiveScreenScreen extends Screen {
         }
         for (PopupRow r : qualityRows) {
             if (inside(mx, my, r.x(), r.y(), r.w(), r.h())) {
-                qualityPanelOpen = false;
-                qualityRows.clear();
+                if (!vrUiStyle()) {
+                    qualityPanelOpen = false;
+                    qualityRows.clear();
+                }
                 onMenuClick("quality", r.index(), r.action());
                 return true;
             }
