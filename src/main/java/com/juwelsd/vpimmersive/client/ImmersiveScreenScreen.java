@@ -3430,7 +3430,21 @@ public class ImmersiveScreenScreen extends Screen {
         return true;
     }
 
+    /** Vivecraft does not clear its GUI framebuffer between frames; wipe it so stale UI/chat never ghosts. */
+    private static void clearCurrentFramebuffer() {
+        try {
+            boolean scissor = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            if (scissor) GlStateManager._disableScissorTest();
+            GlStateManager._colorMask(true, true, true, true);
+            GlStateManager._clearColor(0f, 0f, 0f, 0f);
+            GlStateManager._clear(16384, false);
+            if (scissor) GlStateManager._enableScissorTest();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        clearCurrentFramebuffer();
         if (observingHold) endObserveLook();
         tooltipLines.clear();
         VrBridge.updateHandPanel();
@@ -3445,7 +3459,8 @@ public class ImmersiveScreenScreen extends Screen {
         if (armUiHidden) {
             if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
             if (chatEnabled) {
-                drawChatOverlay(g, height, 0, now);
+                // Flush-bottom VR chat ignores the "latest N" length limit and shows all messages.
+                drawChatOverlay(g, height, 0, now, true);
             }
             drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
             if ("vr_hide".equals(openMenu)) drawPopup(g, mouseX, mouseY);
@@ -3504,7 +3519,7 @@ public class ImmersiveScreenScreen extends Screen {
         return t * t;
     }
 
-    private List<ChatRenderLine> buildChatLines(long now, int textWidth, int maxHeight) {
+    private List<ChatRenderLine> buildChatLines(long now, int textWidth, int maxHeight, boolean keepAll) {
         ClientConfig cfg = ClientConfig.get();
         int mode = cfg.chatDisplayMode;
         if (mode <= 0) return List.of();
@@ -3517,7 +3532,7 @@ public class ImmersiveScreenScreen extends Screen {
             eligible.add(e);
         }
         if (eligible.isEmpty()) return List.of();
-        int keep = switch (cfg.chatDisplayLength) {
+        int keep = keepAll ? eligible.size() : switch (cfg.chatDisplayLength) {
             case 1 -> 1;
             case 2 -> 2;
             case 3 -> 3;
@@ -3554,12 +3569,16 @@ public class ImmersiveScreenScreen extends Screen {
      * above the chat layer regardless of batching mods or translucent panel backgrounds.
      */
     private void drawChatOverlay(GuiGraphics g, int bottomY, int maxTopY, long now) {
+        drawChatOverlay(g, bottomY, maxTopY, now, false);
+    }
+
+    private void drawChatOverlay(GuiGraphics g, int bottomY, int maxTopY, long now, boolean keepAll) {
         if (ClientConfig.get().chatDisplayMode <= 0) return;
         int chatWidth = Math.min(CHAT_MAX_WIDTH, width);
         if (chatWidth < 32) return;
         int textWidth = Math.max(16, chatWidth - 8);
         int maxHeight = Math.max(CHAT_LINE_HEIGHT, bottomY - maxTopY);
-        List<ChatRenderLine> lines = buildChatLines(now, textWidth, maxHeight);
+        List<ChatRenderLine> lines = buildChatLines(now, textWidth, maxHeight, keepAll);
         if (lines.isEmpty()) return;
 
         float bgOpacity = 0.5f;
