@@ -361,6 +361,8 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean audioExclusive;
     private boolean toolbarVisible = false;
     private float fade;
+    /** Desktop CC subtitle lift animation: snaps to 1 while bottom UI is visible, smoothly returns after it is gone. */
+    private float subtitleLift;
     private long lastRenderNanos;
     private long lastMouseMoveNanos;
     private long toolbarEntryUntil;
@@ -515,6 +517,7 @@ public class ImmersiveScreenScreen extends Screen {
             ClientState.setWatching(minecraft.player.getUUID(), true);
         }
         globalLocked = true;
+        subtitleLift = 0f;
         openMenu = null;
         danmakuPanelOpen = false;
         queueOpen = false;
@@ -1448,6 +1451,14 @@ public class ImmersiveScreenScreen extends Screen {
             fade = wantToolbar ? Math.min(1f, fade + dt * 4f) : Math.max(0f, fade - dt * 2.5f);
             if (fade <= 0f) toolbarVisible = false;
         }
+        // CC subtitles: jump above the bottom UI immediately whenever it is present (including
+        // while it fades out); only after the bottom UI has completely disappeared do they
+        // smoothly slide back down to the bottom.
+        if (fade > 0f) {
+            subtitleLift = 1f;
+        } else if (subtitleLift > 0f) {
+            subtitleLift = Math.max(0f, subtitleLift - dt * 2.5f);
+        }
         // hide OS cursor after 1s of stillness in the middle of the screen (and always while observing)
         boolean idle = !nearEdge && openMenu == null && !modalOpen;
         if (observingHold || (idle && now - lastMouseMoveNanos > 1_000_000_000L)) {
@@ -1538,12 +1549,9 @@ public class ImmersiveScreenScreen extends Screen {
             // Danmaku uses the whole window as its canvas so the scroll path follows the player's
             // window/screen width instead of being clipped to a portrait/letterboxed video.
             drawDanmakuFullscreen(g, w, h);
-            // Keep one subtitle render; snap it above the bottom toolbar while it is visible,
-            // and snap back down only once the bottom UI has completely disappeared.
-            float shift = 0f;
-            if (fade > 0f) {
-                shift = Math.max(0f, (drawY + drawH) - (h - BOTTOM_BAR_H));
-            }
+            // Keep one subtitle render: jumped up immediately with the bottom UI, then smoothly
+            // slides back down once the bottom UI has completely disappeared.
+            float shift = subtitleLift * Math.max(0f, (drawY + drawH) - (h - BOTTOM_BAR_H));
             g.pose().pushPose();
             if (shift > 0f) g.pose().translate(0f, -shift, 0f);
             ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
