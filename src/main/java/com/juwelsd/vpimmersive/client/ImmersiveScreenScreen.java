@@ -551,7 +551,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     /** True while some modal window owns the input. */
-    private boolean anyModalOpen() {
+    boolean anyModalOpen() {
         return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen || qualityPanelOpen;
     }
 

@@ -18,10 +18,9 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11C;
-import org.lwjgl.openvr.InputAnalogActionData;
-import org.lwjgl.openvr.InputDigitalActionData;
-import org.lwjgl.openvr.VRActiveActionSet;
-import org.lwjgl.openvr.VRInput;
+import org.lwjgl.openvr.VR;
+import org.lwjgl.openvr.VRControllerState;
+import org.lwjgl.openvr.VRSystem;
 import org.lwjgl.system.MemoryStack;
 import org.vivecraft.api.client.VRClientAPI;
 import org.vivecraft.api.client.data.RenderPass;
@@ -31,14 +30,8 @@ import org.vivecraft.client_vr.VRData;
 import org.vivecraft.client_vr.VRState;
 import org.vivecraft.client_vr.gameplay.VRPlayer;
 import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
-import org.vivecraft.client_vr.provider.ControllerType;
-import org.vivecraft.client_vr.provider.HandedKeyBinding;
 import org.vivecraft.client_vr.provider.MCVR;
-import org.vivecraft.client_vr.provider.openvr_lwjgl.VRInputAction;
-import org.vivecraft.client_vr.provider.openvr_lwjgl.control.VRInputActionSet;
 import org.vivecraft.common.utils.MathUtils;
-
-import java.nio.LongBuffer;
 
 /**
  * Vivecraft (1.21.1 NeoForge) integration: a floating stereo video screen rendered in world
@@ -63,10 +56,6 @@ final class VrCompatImpl {
     private static Vec3 dragStartScreenPos;
     private static Matrix4f dragStartScreenRot;
     private static boolean warnedWorldScreen;
-
-    // raw OpenVR action-set handles used to read INGAME inputs while our Screen owns the GUI
-    private static long ingameActionSetHandle = -1L;
-    private static long[] screenActionSetHandles;
 
     // two-hand trigger resize gesture state
     private static boolean resizeActive;
@@ -370,12 +359,17 @@ final class VrCompatImpl {
         }
         if (!fixedInitialized || fixedPos == null || fixedRot == null) return;
         ImmersiveScreenScreen active = ClientState.activeScreen();
-        boolean screenHidden = active != null && active.isFloatingScreenHidden();
-        // While a Screen is open Vivecraft activates the GUI action set: by default the left
-        // controller grip is bound to guiShift and the right controller grip to guiMiddleClick.
-        HandedKeyBinding climbGrab = VivecraftVRMod.INSTANCE.keyClimbeyGrab;
-        boolean leftDown = GuiHandler.KEY_SHIFT.isDown() || climbGrab.isDown(ControllerType.LEFT);
-        boolean rightDown = GuiHandler.KEY_MIDDLE_CLICK.isDown() || climbGrab.isDown(ControllerType.RIGHT);
+        // A hidden floating screen is completely inert: cancel any active grab and ignore grip.
+        if (active == null || active.isFloatingScreenHidden() || active.anyModalOpen()) {
+            clearDrag();
+            return;
+        }
+        // Physical grip state comes straight from the OpenVR controller state; this cannot get
+        // stuck on a missed action "change" event (unlike key-binding based polling).
+        RawController leftRaw = readController(VR.ETrackedControllerRole_TrackedControllerRole_LeftHand);
+        RawController rightRaw = readController(VR.ETrackedControllerRole_TrackedControllerRole_RightHand);
+        boolean leftDown = leftRaw != null ? leftRaw.grip : GuiHandler.KEY_SHIFT.isDown();
+        boolean rightDown = rightRaw != null ? rightRaw.grip : GuiHandler.KEY_MIDDLE_CLICK.isDown();
         if (dragHand >= 0) {
             boolean stillDown = dragHand == MCVR.LEFT_CONTROLLER ? leftDown : rightDown;
             if (!stillDown) {
@@ -386,7 +380,7 @@ final class VrCompatImpl {
             applyRigidGrip(data, dragHand);
             return;
         }
-        if (screenHidden || (!leftDown && !rightDown)) return;
+        if (!leftDown && !rightDown) return;
         dragHand = leftDown ? MCVR.LEFT_CONTROLLER : MCVR.RIGHT_CONTROLLER;
         VRData.VRDevicePose pose = data.getController(dragHand);
         dragStartCtrlPos = pose.getPosition();
@@ -423,100 +417,39 @@ final class VrCompatImpl {
         fixedRot = new Matrix4f(deltaRot).mul(dragStartScreenRot);
     }
 
-    private static long lookupActionSetHandle(String path) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer out = stack.mallocLong(1);
-            int err = VRInput.VRInput_GetActionSetHandle(path, out);
-            return err == 0 ? out.get(0) : 0L;
-        }
-    }
-
-    private static boolean ensureActionSetHandles() {
-        if (ingameActionSetHandle >= 0L) return ingameActionSetHandle != 0L;
-        ingameActionSetHandle = lookupActionSetHandle(VRInputActionSet.INGAME.name);
-        screenActionSetHandles = new long[]{
-                lookupActionSetHandle(VRInputActionSet.GLOBAL.name),
-                lookupActionSetHandle(VRInputActionSet.MOD.name),
-                lookupActionSetHandle(VRInputActionSet.MIXED_REALITY.name),
-                lookupActionSetHandle(VRInputActionSet.TECHNICAL.name),
-                lookupActionSetHandle(VRInputActionSet.GUI.name)
-        };
-        return ingameActionSetHandle != 0L;
-    }
-
-    private static int countScreenSets() {
-        if (screenActionSetHandles == null) return 0;
-        int n = 0;
-        for (long h : screenActionSetHandles) if (h != 0L) n++;
-        return n;
-    }
-
-    private static void fillActionSets(VRActiveActionSet.Buffer buffer, boolean withIngame) {
-        int i = 0;
-        if (screenActionSetHandles != null) {
-            for (long h : screenActionSetHandles) {
-                if (h != 0L) buffer.get(i++).set(h, 0L, 0L, 0);
-            }
-        }
-        if (withIngame && ingameActionSetHandle != 0L) {
-            buffer.get(i).set(ingameActionSetHandle, 0L, 0L, 0);
-        }
+    /** Snapshot of one physical controller read from the legacy OpenVR controller state (read-only). */
+    private static final class RawController {
+        float stickX;
+        float stickY;
+        float trigger;
+        boolean grip;
     }
 
     /**
-     * While a Screen is open Vivecraft only activates the GUI action set, so INGAME actions
-     * (free-move stick, triggers) report zero. Activate INGAME alongside the normal sets for a
-     * direct OpenVR read, then restore the normal sets before Vivecraft next polls inputs.
+     * Reads the raw controller state without touching the OpenVR action-state system. We must NOT
+     * call VRInput_UpdateActionState from this mod: SteamVR only reports bChanged click edges and
+     * analog deltas between two UpdateActionState calls, so any extra call makes Vivecraft miss
+     * button presses/releases (stuck grab, dead UI clicks, dead menu button, broken right-stick
+     * turning). Reading the legacy controller state is side-effect free.
      */
-    private static boolean readIngameActions(VRInputAction stick, VRInputAction rotate, VRInputAction leftTrigger,
-                                             VRInputAction rightTrigger, float[] stickOut, float[] rotateOut,
-                                             boolean[] triggerOut) {
-        if (!ensureActionSetHandles()) return false;
-        int base = countScreenSets();
+    private static RawController readController(int role) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VRActiveActionSet.Buffer sets = VRActiveActionSet.callocStack(base + 1, stack);
-            fillActionSets(sets, true);
-            if (VRInput.VRInput_UpdateActionState(sets, VRActiveActionSet.SIZEOF) != 0) return false;
-            boolean any = false;
-            try {
-                if (stick != null && stick.handle != 0L) {
-                    InputAnalogActionData analog = InputAnalogActionData.callocStack(stack);
-                    if (VRInput.VRInput_GetAnalogActionData(stick.handle, analog, 0L) == 0 && analog.bActive()) {
-                        stickOut[0] = analog.x();
-                        stickOut[1] = analog.y();
-                        any = true;
-                    }
-                }
-                if (rotate != null && rotate.handle != 0L) {
-                    InputAnalogActionData analog = InputAnalogActionData.callocStack(stack);
-                    if (VRInput.VRInput_GetAnalogActionData(rotate.handle, analog, 0L) == 0 && analog.bActive()) {
-                        rotateOut[0] = analog.x();
-                        rotateOut[1] = analog.y();
-                        any = true;
-                    }
-                }
-                if (leftTrigger != null && leftTrigger.handle != 0L) {
-                    InputDigitalActionData digital = InputDigitalActionData.callocStack(stack);
-                    if (VRInput.VRInput_GetDigitalActionData(leftTrigger.handle, digital, 0L) == 0 && digital.bActive()) {
-                        triggerOut[0] = digital.bState();
-                        any = true;
-                    }
-                }
-                if (rightTrigger != null && rightTrigger.handle != 0L) {
-                    InputDigitalActionData digital = InputDigitalActionData.callocStack(stack);
-                    if (VRInput.VRInput_GetDigitalActionData(rightTrigger.handle, digital, 0L) == 0 && digital.bActive()) {
-                        triggerOut[1] = digital.bState();
-                        any = true;
-                    }
-                }
-            } finally {
-                if (base > 0) {
-                    VRActiveActionSet.Buffer restore = VRActiveActionSet.callocStack(base, stack);
-                    fillActionSets(restore, false);
-                    VRInput.VRInput_UpdateActionState(restore, VRActiveActionSet.SIZEOF);
-                }
+            int deviceIndex = VRSystem.VRSystem_GetTrackedDeviceIndexForControllerRole(role);
+            if (deviceIndex < 0) return null;
+            VRControllerState state = VRControllerState.callocStack(stack);
+            if (!VRSystem.VRSystem_GetControllerState(deviceIndex, state)) return null;
+            RawController out = new RawController();
+            out.stickX = state.rAxis(0).x();
+            out.stickY = state.rAxis(0).y();
+            out.trigger = state.rAxis(1).x();
+            long buttons = state.ulButtonPressed();
+            if ((buttons & (1L << VR.EVRButtonId_k_EButton_SteamVR_Trigger)) != 0L) {
+                out.trigger = Math.max(out.trigger, 1f);
             }
-            return any;
+            out.grip = (buttons & (1L << VR.EVRButtonId_k_EButton_Grip)) != 0L;
+            return out;
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -527,14 +460,14 @@ final class VrCompatImpl {
     static float[] sampleMove() {
         try {
             if (!isVrActive()) return null;
+            ImmersiveScreenScreen active = ClientState.activeScreen();
+            if (active == null || active.anyModalOpen()) return new float[]{0f, 0f};
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
-            if (dh == null || dh.vr == null || dh.vrSettings == null) return null;
-            VRInputAction action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveStrafe);
-            if (action == null) return null;
-            float[] axis = new float[2];
-            if (!readIngameActions(action, null, null, null, axis, new float[2], new boolean[2])) return new float[]{0f, 0f};
-            float x = MathUtils.applyDeadzone(axis[0], 0.05f);
-            float y = MathUtils.applyDeadzone(axis[1], 0.05f);
+            if (dh == null || dh.vrSettings == null) return null;
+            RawController left = readController(VR.ETrackedControllerRole_TrackedControllerRole_LeftHand);
+            if (left == null) return new float[]{0f, 0f};
+            float x = MathUtils.applyDeadzone(left.stickX, 0.05f);
+            float y = MathUtils.applyDeadzone(left.stickY, 0.05f);
             if (!dh.vrSettings.analogMovement) {
                 Vector2f digital = MathUtils.toDigital(new Vector2f(x, y), dh.vrSettings.digitalMovementDeadzone);
                 x = digital.x;
@@ -546,34 +479,17 @@ final class VrCompatImpl {
         }
     }
 
-    /** Reads {leftTrigger, rightTrigger} click states (raw INGAME bindings, works in GUI mode). */
+    /** Reads {leftTrigger, rightTrigger} pressed states from the physical controllers. */
     private static boolean[] sampleTriggers() {
         try {
             if (!isVrActive()) return null;
-            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
-            Minecraft mc = Minecraft.getInstance();
-            if (dh == null || dh.vr == null || mc.options == null) return null;
-            VRInputAction left = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyTeleport);
-            VRInputAction right = dh.vr.getInputAction(mc.options.keyAttack);
+            RawController left = readController(VR.ETrackedControllerRole_TrackedControllerRole_LeftHand);
+            RawController right = readController(VR.ETrackedControllerRole_TrackedControllerRole_RightHand);
             if (left == null && right == null) return null;
-            boolean[] trig = new boolean[2];
-            if (!readIngameActions(null, null, left, right, new float[2], new float[2], trig)) return new boolean[]{false, false};
-            return trig;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static float[] sampleTurnAxis() {
-        try {
-            if (!isVrActive()) return null;
-            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
-            if (dh == null || dh.vr == null) return null;
-            VRInputAction action = dh.vr.getInputAction(VivecraftVRMod.INSTANCE.keyFreeMoveRotate);
-            if (action == null) return null;
-            float[] axis = new float[2];
-            if (!readIngameActions(null, action, null, null, new float[2], axis, new boolean[2])) return new float[]{0f, 0f};
-            return axis;
+            return new boolean[]{
+                    left != null && left.trigger > 0.5f,
+                    right != null && right.trigger > 0.5f
+            };
         } catch (Throwable t) {
             return null;
         }
@@ -581,8 +497,9 @@ final class VrCompatImpl {
 
     /**
      * Right-stick turn while the viewer Screen owns the GUI: mirrors Vivecraft's own
-     * worldRotation handling (smooth turn uses the analog X with worldRotationXSensitivity,
-     * snap turn steps by worldRotationIncrement) and is gated by "allow move".
+     * worldRotation handling (smooth turn uses the analog X with worldRotationXSensitivity;
+     * snap turn steps by worldRotationIncrement) and is gated by "allow move". In Vivecraft's
+     * default bindings the right stick is bound to keyRotateAxis.
      */
     static void updateStickTurn() {
         try {
@@ -592,11 +509,17 @@ final class VrCompatImpl {
                 turnSign = 0f;
                 return;
             }
+            ImmersiveScreenScreen active = ClientState.activeScreen();
+            if (active != null && active.anyModalOpen()) {
+                turnDeflected = false;
+                turnSign = 0f;
+                return;
+            }
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
             if (dh == null || dh.vrSettings == null) return;
-            float[] axis = sampleTurnAxis();
-            if (axis == null) return;
-            float x = MathUtils.applyDeadzone(axis[0], 0.05f);
+            RawController right = readController(VR.ETrackedControllerRole_TrackedControllerRole_RightHand);
+            if (right == null) return;
+            float x = MathUtils.applyDeadzone(right.stickX, 0.05f);
             float increment = dh.vrSettings.worldRotationIncrement;
             if (increment == 0f) {
                 if (x != 0f) {
@@ -731,7 +654,7 @@ final class VrCompatImpl {
                 }
                 return;
             }
-            if (both && !resizeBothPrev) {
+            if (both && !resizeBothPrev && !active.anyModalOpen()) {
                 Vec3[] pos = new Vec3[1];
                 Matrix4f[] rot = new Matrix4f[1];
                 resolveTransform(data, pos, rot);
