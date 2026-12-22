@@ -2149,7 +2149,7 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sync"), false, target == null || !canScreen(VideoPermissionAction.SYNC)));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.vote_skip"), false, target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
-                if (!VrBridge.isVrActive()) {
+                if (!vrUiStyle()) {
                     int bgMode = ClientConfig.get().letterboxBg;
                     String bgKey = switch (bgMode) {
                         case 1 -> "gui.videoplayer_immersiveviewing.manage.letterbox.white";
