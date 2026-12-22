@@ -2987,14 +2987,18 @@ public class ImmersiveScreenScreen extends Screen {
         ClientVideoScreen playback = target.getScreen();
         if ("vr_hide".equals(id)) {
             if (idx == 0) {
+                // Toggling the arm UI always closes this popup, even in VR (layout switches).
                 setArmUiHidden(!armUiHidden);
+                openMenu = null;
+                popupBounds = null;
+                popupRows.clear();
             } else if (idx == 1) {
                 vrScreenHidden = !vrScreenHidden;
                 ClientConfig cfg = ClientConfig.get();
                 cfg.vrScreenHidden = vrScreenHidden;
                 cfg.save();
+                closePopupIfNotVrStyle();
             }
-            closePopupIfNotVrStyle();
             return;
         }
         switch (id) {
