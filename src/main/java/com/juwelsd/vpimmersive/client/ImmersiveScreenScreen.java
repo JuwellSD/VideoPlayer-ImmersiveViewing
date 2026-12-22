@@ -1906,6 +1906,9 @@ public class ImmersiveScreenScreen extends Screen {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint2"), ChatFormatting.WHITE);
             } else if (id.equals("video_type")) {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.video_type.hint"), ChatFormatting.WHITE);
+            } else if (id.equals("vr_settings")) {
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.controls_tip"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.controls_warn"), ChatFormatting.YELLOW);
             }
         }
         return x + BTN + 4;
@@ -4144,6 +4147,7 @@ public class ImmersiveScreenScreen extends Screen {
                         : "gui.videoplayer_immersiveviewing.vr.allow_move.off"));
         if (isInside(mouseX, mouseY, innerX, moveRow, innerW, BTN)) {
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.warn"), ChatFormatting.YELLOW);
         }
 
         int cx = vrX + vrW - 22, cy = vrY + 8;
