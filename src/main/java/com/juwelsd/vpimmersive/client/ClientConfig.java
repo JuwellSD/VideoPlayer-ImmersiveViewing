@@ -18,6 +18,8 @@ public final class ClientConfig {
     public boolean audioExclusive = false;
     /** Debug mode: show every toolbar button in both desktop and VR mode regardless of platform. */
     public boolean debug = false;
+    /** Debug-only: render the viewer UI as the VR arm UI on desktop (valid only while debug is on). */
+    public boolean debugVrUi = false;
     /** keys: server|dim|area|screen -> "stretch" / "auto" */
     public Map<String, String> fit = new LinkedHashMap<>();
     /** keys: server|dim|area|screen -> "2d" / "3d" (local-only video type override) */
@@ -39,8 +41,16 @@ public final class ClientConfig {
     public boolean vrAllowMove = false;
     /** Chat display in the viewer: 0=off, 1=chat messages only, 2=system messages only, 3=all. */
     public int chatDisplayMode = 0;
-    /** Chat display length: 0=normal (all within lifetime), 1/2/3=latest N messages only. */
-    public int chatDisplayLength = 2;
+    /** Chat display length: true = only show the latest N messages; false = show all within lifetime. */
+    public boolean chatLatestOnly = true;
+    /** Number of latest chat messages to keep when chatLatestOnly is on (1-7). */
+    public int chatLatestCount = 2;
+    /** Legacy v1 field (0=normal, 1-3=latest N); migrated to chatLatestOnly/chatLatestCount and saved as -1. */
+    public int chatDisplayLength = -1;
+    /** VR CC subtitle display target on the floating screen: 0=off, 1=bottom inside screen, 2=hanging below screen. */
+    public int vrSubtitleScreen = 0;
+    /** Show CC subtitles on the VR arm UI (default on). */
+    public boolean vrSubtitleArm = true;
     /** keys: server|dim|area|screen -> fixed floating-screen pose relative to the player (feet + body yaw). */
     public Map<String, VrFixedPose> vrFixedPoses = new LinkedHashMap<>();
 
@@ -72,7 +82,17 @@ public final class ClientConfig {
                     if (c.stereo == null) c.stereo = new LinkedHashMap<>();
                     if (c.vrFixedPoses == null) c.vrFixedPoses = new LinkedHashMap<>();
                     if (c.chatDisplayMode < 0 || c.chatDisplayMode > 3) c.chatDisplayMode = 0;
-                    if (c.chatDisplayLength < 0 || c.chatDisplayLength > 3) c.chatDisplayLength = 2;
+                    if (c.chatDisplayLength >= 0) {
+                        if (c.chatDisplayLength == 0) {
+                            c.chatLatestOnly = false;
+                        } else {
+                            c.chatLatestOnly = true;
+                            c.chatLatestCount = Math.max(1, Math.min(7, c.chatDisplayLength));
+                        }
+                        c.chatDisplayLength = -1;
+                    }
+                    if (c.chatLatestCount < 1 || c.chatLatestCount > 7) c.chatLatestCount = 2;
+                    if (c.vrSubtitleScreen < 0 || c.vrSubtitleScreen > 2) c.vrSubtitleScreen = 0;
                     if (Double.isNaN(c.vrSoftDelay) || Double.isInfinite(c.vrSoftDelay)) c.vrSoftDelay = 0.18;
                     c.vrSoftDelay = Math.max(0.05, Math.min(0.50, Math.round(c.vrSoftDelay * 100.0) / 100.0));
                     return c;

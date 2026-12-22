@@ -919,6 +919,33 @@ final class VrCompatImpl {
             bb.addVertex(mat, halfW, -halfH, 0f).setUv(u2, 1f).setColor(color);
             bb.addVertex(mat, halfW, halfH, 0f).setUv(u2, 0f).setColor(color);
             BufferUploader.drawWithShader(bb.buildOrThrow());
+
+            // CC subtitles on the floating screen plane (bottom-inside or hanging below).
+            int subTex = active.vrSubtitleTextureId();
+            int subMode = ClientConfig.get().vrSubtitleScreen;
+            if (subTex >= 0 && subMode != 0) {
+                float uMax = active.vrSubtitleUMax();
+                float vBottom = active.vrSubtitleVBottom();
+                Matrix4f subMat = new Matrix4f(mat);
+                if (subMode == 2) {
+                    float topNorm = active.vrSubtitleTopNorm();
+                    float delta = (2.2f - 2f * topNorm) * halfH;
+                    subMat.translate(0f, -delta, 0f);
+                }
+                RenderSystem.blendFuncSeparate(1, 771, 1, 771);
+                RenderSystem.depthMask(false);
+                RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                RenderSystem.setShaderTexture(0, subTex);
+                BufferBuilder sb = Tesselator.getInstance()
+                        .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                sb.addVertex(subMat, -halfW, halfH, 0f).setUv(0f, 1f).setColor(0xFFFFFFFF);
+                sb.addVertex(subMat, -halfW, -halfH, 0f).setUv(0f, vBottom).setColor(0xFFFFFFFF);
+                sb.addVertex(subMat, halfW, -halfH, 0f).setUv(uMax, vBottom).setColor(0xFFFFFFFF);
+                sb.addVertex(subMat, halfW, halfH, 0f).setUv(uMax, 1f).setColor(0xFFFFFFFF);
+                BufferUploader.drawWithShader(sb.buildOrThrow());
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.depthMask(true);
+            }
         } catch (Throwable t) {
             if (!warnedWorldScreen) {
                 warnedWorldScreen = true;

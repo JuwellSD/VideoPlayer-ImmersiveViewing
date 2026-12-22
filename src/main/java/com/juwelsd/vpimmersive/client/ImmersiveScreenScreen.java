@@ -7,6 +7,7 @@ import com.github.squi2rel.vp.VideoPlayerClient;
 import com.github.squi2rel.vp.danmaku.ClientDanmakuController;
 import com.github.squi2rel.vp.danmaku.ClientDanmakuRenderer;
 import com.github.squi2rel.vp.danmaku.ClientSubtitleController;
+import com.github.squi2rel.vp.danmaku.ClientDanmakuController;
 import com.github.squi2rel.vp.permission.VideoPermissionAction;
 import com.github.squi2rel.vp.provider.VideoInfo;
 import com.github.squi2rel.vp.video.ClientVideoArea;
@@ -441,7 +442,15 @@ public class ImmersiveScreenScreen extends Screen {
     private final List<PopupRow> qualityRows = new ArrayList<>();
     private int chatKeySel = -1;
     private int qualityKeySel = -1;
+    private boolean chatKeyMode = false;
+    private boolean qualityKeyMode = false;
     private static TextureTarget chatTarget;
+    private static TextureTarget vrSubtitleTarget;
+    private boolean vrSubtitleValid = false;
+    private float vrSubtitleUMax = 0f;
+    private float vrSubtitleVBottom = 0f;
+    private float vrSubtitleTopNorm = 0f;
+    private float vrSubtitleBottomNorm = 0f;
 
     private record ChatEntry(Component text, boolean system, long addedNanos) {}
     private record ChatRenderLine(FormattedCharSequence text, double opacity) {}
@@ -681,7 +690,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             case 84 -> { // T: chat display settings
-                if (!isKeyRepeat(keyCode)) toggleChatPanel();
+                if (!isKeyRepeat(keyCode)) toggleChatPanel(true);
                 return true;
             }
             case 265 -> { // UP: volume +5
@@ -719,7 +728,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             case 70 -> { // F: quality settings
-                if (!isKeyRepeat(keyCode)) toggleQualityPanel();
+                if (!isKeyRepeat(keyCode)) toggleQualityPanel(true);
                 return true;
             }
             case 83 -> { // S: play manage popup
@@ -788,7 +797,7 @@ public class ImmersiveScreenScreen extends Screen {
         popupY = top - 90;
     }
 
-    private void toggleChatPanel() {
+    private void toggleChatPanel(boolean viaKeyboard) {
         stopObserveKey();
         if (chatPanelOpen) {
             chatPanelOpen = false;
@@ -801,7 +810,8 @@ public class ImmersiveScreenScreen extends Screen {
         vrSettingsOpen = false;
         if (queueOpen) closeQueueWindow();
         chatPanelOpen = true;
-        chatKeySel = Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3);
+        chatKeyMode = viaKeyboard;
+        chatKeySel = viaKeyboard ? Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3) : -1;
         computeChatPanel();
     }
 
@@ -1331,6 +1341,13 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ render
 
+    /** True when the current viewer UI should mimic the VR arm UI (real VR, or debug + Use VR Interface). */
+    private boolean vrUiStyle() {
+        if (VrBridge.isVrActive()) return true;
+        ClientConfig cfg = ClientConfig.get();
+        return cfg.debug && cfg.debugVrUi;
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
@@ -1365,7 +1382,7 @@ public class ImmersiveScreenScreen extends Screen {
         wasVrActive = vrNow;
         // Arm-UI hiding is a VR-only preference: on desktop the UI must stay usable, and when VR
         // becomes active again the player's remembered preference takes over.
-        if (vrNow) {
+        if (vrNow || vrUiStyle()) {
             armUiHidden = ClientConfig.get().vrArmUiHidden;
             renderVrMode(g, mouseX, mouseY, partialTick);
             return;
@@ -1521,7 +1538,16 @@ public class ImmersiveScreenScreen extends Screen {
             // Danmaku uses the whole window as its canvas so the scroll path follows the player's
             // window/screen width instead of being clipped to a portrait/letterboxed video.
             drawDanmakuFullscreen(g, w, h);
+            // Keep one subtitle render; when the bottom toolbar is showing, lift it smoothly above it.
+            float shift = 0f;
+            if (fade > 0.02f) {
+                float overlap = Math.max(0f, (drawY + drawH) - (h - BOTTOM_BAR_H));
+                shift = overlap * fade;
+            }
+            g.pose().pushPose();
+            if (shift > 0f) g.pose().translate(0f, -shift, 0f);
             ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
+            g.pose().popPose();
         } catch (Throwable ignored) {
         }
     }
@@ -2081,6 +2107,19 @@ public class ImmersiveScreenScreen extends Screen {
                         String lbl = o.label() != null && !o.label().isBlank() ? o.label() : (o.language() == null || o.language().isBlank() ? "CC" : o.language());
                         list.add(new MenuItem(Component.literal(lbl), o.key().equals(sub.selectedKey()), false));
                     }
+                }
+                if (VrBridge.isVrActive() || ClientConfig.get().debug) {
+                    ClientConfig cfg = ClientConfig.get();
+                    list.add(MenuItem.spacer());
+                    String screenKey = switch (cfg.vrSubtitleScreen) {
+                        case 1 -> "gui.videoplayer_immersiveviewing.cc.screen.bottom";
+                        case 2 -> "gui.videoplayer_immersiveviewing.cc.screen.hanging";
+                        default -> "gui.videoplayer_immersiveviewing.cc.screen.off";
+                    };
+                    list.add(MenuItem.option(Component.translatable(screenKey), cfg.vrSubtitleScreen != 0, false, "cc_screen"));
+                    list.add(MenuItem.option(Component.translatable(cfg.vrSubtitleArm
+                            ? "gui.videoplayer_immersiveviewing.cc.arm.on"
+                            : "gui.videoplayer_immersiveviewing.cc.arm.off"), cfg.vrSubtitleArm, false, "cc_arm"));
                 }
             }
             case "manage" -> {
@@ -2676,7 +2715,7 @@ public class ImmersiveScreenScreen extends Screen {
                 return true;
             }
             if (isInside((int) mx, (int) my, chatButtonX(), 10, BTN, BTN)) {
-                toggleChatPanel();
+                toggleChatPanel(false);
                 return true;
             }
             String label = target.name == null ? "" : target.name;
@@ -2863,7 +2902,7 @@ public class ImmersiveScreenScreen extends Screen {
         switch (id) {
             case "quality" -> {
                 openMenu = null;
-                toggleQualityPanel();
+                toggleQualityPanel(false);
             }
             case "danmaku" -> {
                 ClientDanmakuController.toggleGlobal();
@@ -3034,6 +3073,18 @@ public class ImmersiveScreenScreen extends Screen {
             case "cc" -> {
                 openMenu = null;
                 popupBounds = null;
+                if ("cc_screen".equals(action)) {
+                    ClientConfig cfg = ClientConfig.get();
+                    cfg.vrSubtitleScreen = (cfg.vrSubtitleScreen + 1) % 3;
+                    cfg.save();
+                    return;
+                }
+                if ("cc_arm".equals(action)) {
+                    ClientConfig cfg = ClientConfig.get();
+                    cfg.vrSubtitleArm = !cfg.vrSubtitleArm;
+                    cfg.save();
+                    return;
+                }
                 if (playback != null) {
                     ClientSubtitleController sub = playback.subtitles();
                     if (idx == 0) sub.select("");
@@ -3419,7 +3470,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     boolean wantsObserve() {
-        if (VrBridge.isVrActive()) return false;
+        if (vrUiStyle()) return false;
         return observingHold || (fade > 0.02f && isHoverObserveButton());
     }
 
@@ -3437,7 +3488,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void setArmUiHidden(boolean hidden) {
-        boolean vr = VrBridge.isVrActive();
+        boolean vr = vrUiStyle();
         // In desktop state the arm UI must never be hidden, or the viewer would be left with no
         // visible controls; remember the VR preference and re-apply it when VR is active again.
         boolean effective = hidden && vr;
@@ -3506,8 +3557,193 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
+    // ================================================================ CC subtitle layers (desktop / arm UI / floating screen)
+
+    private List<ClientDanmakuController.RenderableDanmaku> subtitleItems(float canvasW, float canvasH) {
+        try {
+            ClientVideoScreen playback = target == null ? null : target.getScreen();
+            if (playback == null || playback.surface == ScreenSurface.SPHERE_360) return List.of();
+            return playback.subtitles().renderables(canvasW, canvasH);
+        } catch (Throwable t) {
+            return List.of();
+        }
+    }
+
+    private List<ClientDanmakuController.RenderableDanmaku> armSubtitleItems() {
+        if (!ClientConfig.get().vrSubtitleArm || width <= 0 || height <= 0) return List.of();
+        float canvasH = ClientDanmakuController.VIRTUAL_HEIGHT;
+        float canvasW = Math.max(1f, canvasH * (width / (float) height));
+        return subtitleItems(canvasW, canvasH);
+    }
+
+    /** Top screen coordinate of the drawn subtitle block, or -1 when there is no subtitle. */
+    private int armSubtitleTop(boolean armUiHidden) {
+        List<ClientDanmakuController.RenderableDanmaku> items = armSubtitleItems();
+        if (items.isEmpty()) return -1;
+        float canvasH = ClientDanmakuController.VIRTUAL_HEIGHT;
+        float canvasW = Math.max(1f, canvasH * (width / (float) height));
+        float scaleY = height / canvasH;
+        float minY = Float.MAX_VALUE;
+        for (ClientDanmakuController.RenderableDanmaku it : items) {
+            minY = Math.min(minY, it.y() * scaleY - 2f * it.scale() * scaleY);
+        }
+        int offset = armUiHidden ? 0 : BOTTOM_BAR_H;
+        return (int) Math.floor(minY) - offset;
+    }
+
+    private void drawArmSubtitle(GuiGraphics g, boolean armUiHidden) {
+        List<ClientDanmakuController.RenderableDanmaku> items = armSubtitleItems();
+        if (items.isEmpty()) return;
+        int offset = armUiHidden ? 0 : BOTTOM_BAR_H;
+        drawSubtitleItems(g, items, 0, 0, width, height, offset);
+    }
+
+    /** Draws subtitle items with the same virtual-canvas scaling used by VideoPlayer's subtitle preview. */
+    private void drawSubtitleItems(GuiGraphics g, List<ClientDanmakuController.RenderableDanmaku> items,
+                                   int x, int y, int w, int h, int offsetY) {
+        if (items.isEmpty() || w <= 0 || h <= 0) return;
+        float canvasH = ClientDanmakuController.VIRTUAL_HEIGHT;
+        float canvasW = Math.max(1f, canvasH * (w / (float) h));
+        float scaleX = w / canvasW;
+        float scaleY = h / canvasH;
+        for (ClientDanmakuController.RenderableDanmaku item : items) {
+            float drawX = x + item.x() * scaleX;
+            float drawY = y + item.y() * scaleY - offsetY;
+            float padX = 4f * item.scale() * scaleX;
+            float padY = 2f * item.scale() * scaleY;
+            int x1 = Math.max(x, Math.round(drawX - padX));
+            int y1 = Math.max(y - offsetY, Math.round(drawY - padY));
+            int x2 = Math.min(x + w, Math.round(drawX + item.width() * scaleX + padX));
+            int y2 = Math.min(y + h - offsetY, Math.round(drawY + item.height() * scaleY + padY));
+            if (x2 > x1 && y2 > y1) g.fill(x1, y1, x2, y2, 0x99000000);
+            g.pose().pushPose();
+            g.pose().translate(drawX, drawY, 0f);
+            g.pose().scale(item.scale() * scaleX, item.scale() * scaleY, 1f);
+            g.drawString(font, item.text(), 0, 0, 0xFFFFFFFF, true);
+            g.pose().popPose();
+        }
+    }
+
+    private static void ensureVrSubtitleTarget(int w, int h) {
+        if (vrSubtitleTarget == null) {
+            vrSubtitleTarget = new TextureTarget(w, h, false, false);
+        } else if (vrSubtitleTarget.width != w || vrSubtitleTarget.height != h) {
+            vrSubtitleTarget.resize(w, h, false);
+        }
+    }
+
+    private boolean renderVrSubtitleTarget(int rectW, int rectH) {
+        int[] vp = new int[4];
+        try {
+            org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, vp);
+        } catch (Throwable t) {
+            return false;
+        }
+        int vw = vp[2], vh = vp[3];
+        if (vw <= 0 || vh <= 0) return false;
+        int prevFbo = GlStateManager.getBoundFramebuffer();
+        boolean scissor = false;
+        boolean ok = false;
+        try {
+            scissor = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            ensureVrSubtitleTarget(vw, vh);
+            GlStateManager._glBindFramebuffer(36160, vrSubtitleTarget.frameBufferId);
+            RenderSystem.viewport(0, 0, vw, vh);
+            if (scissor) GlStateManager._disableScissorTest();
+            GlStateManager._colorMask(true, true, true, true);
+            GlStateManager._clearColor(0f, 0f, 0f, 0f);
+            GlStateManager._clear(16384, false);
+            RenderSystem.disableDepthTest();
+            ByteBufferBuilder buf = new ByteBufferBuilder(1536);
+            try {
+                MultiBufferSource.BufferSource src = MultiBufferSource.immediate(buf);
+                GuiGraphics cg = new GuiGraphics(minecraft, src);
+                drawSubtitleItems(cg, subtitleItems(ClientDanmakuController.VIRTUAL_HEIGHT * (rectW / (float) rectH),
+                        ClientDanmakuController.VIRTUAL_HEIGHT), 0, 0, rectW, rectH, 0);
+                cg.flush();
+                ok = true;
+            } finally {
+                buf.close();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                if (scissor) GlStateManager._enableScissorTest();
+                GlStateManager._glBindFramebuffer(36160, prevFbo);
+                RenderSystem.viewport(vp[0], vp[1], vp[2], vp[3]);
+                RenderSystem.enableDepthTest();
+                RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            } catch (Throwable ignored) {
+            }
+        }
+        return ok;
+    }
+
+    /** Prepares the floating-screen subtitle texture for the current frame (VR only). */
+    private void prepareVrSubtitleTarget() {
+        vrSubtitleValid = false;
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.vrSubtitleScreen == 0 || target == null) return;
+        ClientVideoScreen playback = target.getScreen();
+        if (playback == null) return;
+        float aspect;
+        int tw = Math.max(1, target.displayTextureWidth());
+        int th = Math.max(1, target.displayTextureHeight());
+        float videoAspect = tw * (effectiveStereo() ? 0.5f : 1f) / (float) th;
+        aspect = fitStretch() ? (16f / 9f) : videoAspect;
+        if (!(aspect > 0f) || Float.isInfinite(aspect) || Float.isNaN(aspect)) aspect = 16f / 9f;
+        int rectW = Math.max(1, width);
+        int rectH = Math.max(1, Math.round(rectW / aspect));
+        if (rectH > height) {
+            rectH = Math.max(1, height);
+            rectW = Math.max(1, Math.round(rectH * aspect));
+        }
+        float canvasH = ClientDanmakuController.VIRTUAL_HEIGHT;
+        float canvasW = Math.max(1f, canvasH * (rectW / (float) rectH));
+        List<ClientDanmakuController.RenderableDanmaku> items = subtitleItems(canvasW, canvasH);
+        if (items.isEmpty()) return;
+        float scaleY = rectH / canvasH;
+        float minY = Float.MAX_VALUE, maxY = 0f;
+        for (ClientDanmakuController.RenderableDanmaku it : items) {
+            float pad = 2f * it.scale() * scaleY;
+            minY = Math.min(minY, it.y() * scaleY - pad);
+            maxY = Math.max(maxY, (it.y() + it.height()) * scaleY + pad);
+        }
+        vrSubtitleTopNorm = Mth.clamp(minY / rectH, 0f, 1f);
+        vrSubtitleBottomNorm = Mth.clamp(maxY / rectH, 0f, 1f);
+        if (!renderVrSubtitleTarget(rectW, rectH)) return;
+        vrSubtitleUMax = rectW / (float) Math.max(1, width);
+        vrSubtitleVBottom = 1f - rectH / (float) Math.max(1, height);
+        vrSubtitleValid = true;
+    }
+
+    int vrSubtitleTextureId() {
+        return vrSubtitleValid && vrSubtitleTarget != null ? vrSubtitleTarget.getColorTextureId() : -1;
+    }
+
+    float vrSubtitleUMax() {
+        return vrSubtitleUMax;
+    }
+
+    float vrSubtitleVBottom() {
+        return vrSubtitleVBottom;
+    }
+
+    float vrSubtitleTopNorm() {
+        return vrSubtitleTopNorm;
+    }
+
+    float vrSubtitleBottomNorm() {
+        return vrSubtitleBottomNorm;
+    }
+
     private void renderVrMode(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        clearCurrentFramebuffer();
+        if (VrBridge.isVrActive()) {
+            clearCurrentFramebuffer();
+            prepareVrSubtitleTarget();
+        } else {
+            vrSubtitleValid = false;
+        }
         if (observingHold) endObserveLook();
         tooltipLines.clear();
         VrBridge.updateHandPanel();
@@ -3521,10 +3757,13 @@ public class ImmersiveScreenScreen extends Screen {
         long now = System.nanoTime();
         if (armUiHidden) {
             if (openMenu != null && !"vr_hide".equals(openMenu)) openMenu = null;
+            int subTop = armSubtitleTop(true);
+            int chatBottom = subTop >= 0 ? Math.max(CHAT_LINE_HEIGHT, subTop - 3) : height;
             if (chatEnabled) {
                 // Flush-bottom VR chat ignores the "latest N" length limit and shows all messages.
-                drawChatOverlay(g, height, 0, now, true);
+                drawChatOverlay(g, chatBottom, 0, now, true);
             }
+            drawArmSubtitle(g, true);
             drawVrHideButton(g, width - BTN - 8, height - BOTTOM_BAR_H + ROW_Y_OFFSET, mouseX, mouseY);
             if ("vr_hide".equals(openMenu)) drawPopup(g, mouseX, mouseY);
             drawPauseStatus(g);
@@ -3533,9 +3772,13 @@ public class ImmersiveScreenScreen extends Screen {
             // dark panel background for the hand-attached UI
             g.fill(0, 0, width, height, PANEL_BG);
             g.renderOutline(0, 0, width, height, PANEL_BORDER);
+            int subTop = armSubtitleTop(false);
+            int baseChatBottom = height - BOTTOM_BAR_H;
+            int chatBottom = subTop >= 0 ? Math.min(baseChatBottom, subTop - 3) : baseChatBottom;
+            chatBottom = Math.max(TOP_BAR_H + 4 + CHAT_LINE_HEIGHT, chatBottom);
             if (chatEnabled) {
                 // VR: always lifted above the bottom UI area; title text is replaced by chat.
-                drawChatOverlay(g, height - BOTTOM_BAR_H, TOP_BAR_H + 4, now);
+                drawChatOverlay(g, chatBottom, TOP_BAR_H + 4, now);
             }
             if (!chatEnabled) {
                 int cy = height / 2 - 24;
@@ -3544,6 +3787,7 @@ public class ImmersiveScreenScreen extends Screen {
                     g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
                 }
             }
+            drawArmSubtitle(g, false);
 
             drawTopBar(g, mouseX, mouseY);
             drawBottomBar(g, mouseX, mouseY);
@@ -3595,12 +3839,8 @@ public class ImmersiveScreenScreen extends Screen {
             eligible.add(e);
         }
         if (eligible.isEmpty()) return List.of();
-        int keep = keepAll ? eligible.size() : switch (cfg.chatDisplayLength) {
-            case 1 -> 1;
-            case 2 -> 2;
-            case 3 -> 3;
-            default -> eligible.size();
-        };
+        int keep = keepAll ? eligible.size()
+                : (cfg.chatLatestOnly ? Mth.clamp(cfg.chatLatestCount, 1, 7) : eligible.size());
         if (eligible.size() > keep) {
             eligible = new ArrayList<>(eligible.subList(eligible.size() - keep, eligible.size()));
         }
@@ -3758,7 +3998,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void computeChatPanel() {
         chatW = Math.min(360, Math.max(300, width - 60));
-        chatH = 244;
+        chatH = 224;
         chatX = (width - chatW) / 2;
         chatY = (height - chatH) / 2;
     }
@@ -3767,9 +4007,20 @@ public class ImmersiveScreenScreen extends Screen {
         return chatY + 48;
     }
 
-    private int chatLengthRowY() {
+    private int chatNormalRowY() {
         return chatY + 148;
     }
+
+    private int chatLatestRowY() {
+        return chatY + 168;
+    }
+
+    private int chatCountRowY() {
+        return chatY + 188;
+    }
+
+    private static final int CHAT_ARROW_W = 12;
+    private static final int CHAT_NUM_W = 18;
 
     private void drawChatPanel(GuiGraphics g, int mouseX, int mouseY) {
         computeChatPanel();
@@ -3788,23 +4039,55 @@ public class ImmersiveScreenScreen extends Screen {
         };
         for (int i = 0; i < typeKeys.length; i++) {
             drawChatOptionRow(g, innerX, chatTypeRowY() + i * 20, innerW, mouseX, mouseY,
-                    cfg.chatDisplayMode == i, chatKeySel == i, Component.translatable(typeKeys[i]));
+                    cfg.chatDisplayMode == i, chatKeyMode && chatKeySel == i, Component.translatable(typeKeys[i]));
         }
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 134, TEXT_DIM, true);
-        String[] lenKeys = {
-                "gui.videoplayer_immersiveviewing.chat.length.normal",
-                "gui.videoplayer_immersiveviewing.chat.length.1",
-                "gui.videoplayer_immersiveviewing.chat.length.2",
-                "gui.videoplayer_immersiveviewing.chat.length.3"
-        };
-        for (int i = 0; i < lenKeys.length; i++) {
-            drawChatOptionRow(g, innerX, chatLengthRowY() + i * 20, innerW, mouseX, mouseY,
-                    cfg.chatDisplayLength == i, chatKeySel == 4 + i, Component.translatable(lenKeys[i]));
+        drawChatOptionRow(g, innerX, chatNormalRowY(), innerW, mouseX, mouseY,
+                !cfg.chatLatestOnly, chatKeyMode && chatKeySel == 4,
+                Component.translatable("gui.videoplayer_immersiveviewing.chat.length.normal"));
+        drawChatOptionRow(g, innerX, chatLatestRowY(), innerW, mouseX, mouseY,
+                cfg.chatLatestOnly, chatKeyMode && chatKeySel == 5,
+                Component.translatable("gui.videoplayer_immersiveviewing.chat.length.latest"));
+
+        // Latest-count row: label + [arrow] [number] [arrow]
+        int countRowY = chatCountRowY();
+        boolean enabled = cfg.chatLatestOnly;
+        boolean countKeySel = chatKeyMode && chatKeySel == 6 && enabled;
+        if (countKeySel) {
+            g.fill(innerX, countRowY, innerX + innerW, countRowY + BTN, SELECTED_BG);
+            g.renderOutline(innerX, countRowY, innerW, BTN, ACCENT);
         }
+        Component limitLabel = Component.translatable("gui.videoplayer_immersiveviewing.chat.latest_limit");
+        g.drawString(font, limitLabel, innerX, countRowY + 5, enabled ? TEXT : LOCKED, true);
+        int leftX = innerX + font.width(limitLabel) + 6;
+        int numX = leftX + CHAT_ARROW_W + 2;
+        int rightX = numX + CHAT_NUM_W + 2;
+        boolean leftDisabled = !enabled || cfg.chatLatestCount <= 1;
+        boolean rightDisabled = !enabled || cfg.chatLatestCount >= 7;
+        boolean leftHover = !leftDisabled && isInside(mouseX, mouseY, leftX, countRowY, CHAT_ARROW_W, BTN);
+        boolean rightHover = !rightDisabled && isInside(mouseX, mouseY, rightX, countRowY, CHAT_ARROW_W, BTN);
+        drawChatArrowButton(g, leftX, countRowY, CHAT_ARROW_W, BTN, true, leftHover, leftDisabled);
+        g.drawCenteredString(font, String.valueOf(cfg.chatLatestCount), numX + CHAT_NUM_W / 2, countRowY + 5,
+                enabled ? (countKeySel ? ACCENT : TEXT) : LOCKED);
+        drawChatArrowButton(g, rightX, countRowY, CHAT_ARROW_W, BTN, false, rightHover, rightDisabled);
 
         int cx = chatX + chatW - 22, cy = chatY + 8;
         boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
         g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
+    }
+
+    private void drawChatArrowButton(GuiGraphics g, int x, int y, int w, int h, boolean left, boolean hover, boolean disabled) {
+        g.fill(x, y, x + w, y + h, hover ? SELECTED_BG : NODE_BODY);
+        g.renderOutline(x, y, w, h, hover ? ACCENT : PANEL_BORDER);
+        int color = disabled ? LOCKED : (hover ? ACCENT : TEXT);
+        int cx = x + w / 2, cy = y + h / 2;
+        for (int dy = -3; dy <= 3; dy++) {
+            if (left) {
+                g.fill(cx - 2 + Math.abs(dy), cy + dy, cx + 2, cy + dy + 1, color);
+            } else {
+                g.fill(cx - 2, cy + dy, cx + 2 - Math.abs(dy), cy + dy + 1, color);
+            }
+        }
     }
 
     private void drawChatOptionRow(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
@@ -3817,18 +4100,34 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private boolean handleChatPanelKey(int keyCode) {
+        if (!chatKeyMode) return false;
+        ClientConfig cfg = ClientConfig.get();
         if (keyCode == 264 || keyCode == 265) { // DOWN / UP
             if (isKeyRepeat(keyCode)) return true;
-            int step = keyCode == 264 ? 1 : -1;
-            chatKeySel = Math.floorMod((chatKeySel < 0 ? 0 : chatKeySel) + step, 8);
+            List<Integer> selectable = new ArrayList<>();
+            for (int i = 0; i < 6; i++) selectable.add(i);
+            if (cfg.chatLatestOnly) selectable.add(6);
+            int pos = selectable.indexOf(chatKeySel);
+            int next = pos < 0 ? (keyCode == 264 ? 0 : selectable.size() - 1)
+                    : Math.floorMod(pos + (keyCode == 264 ? 1 : -1), selectable.size());
+            chatKeySel = selectable.get(next);
+            return true;
+        }
+        if (keyCode == 263 || keyCode == 262) { // LEFT / RIGHT
+            if (isKeyRepeat(keyCode)) return true;
+            if (chatKeySel == 6 && cfg.chatLatestOnly) {
+                int delta = keyCode == 263 ? -1 : 1;
+                cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount + delta, 1, 7);
+                cfg.save();
+            }
             return true;
         }
         if (keyCode == 257 || keyCode == 335) { // ENTER / KP_ENTER
             if (isKeyRepeat(keyCode)) return true;
-            if (chatKeySel < 0) chatKeySel = Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3);
-            ClientConfig cfg = ClientConfig.get();
+            if (chatKeySel < 0) chatKeySel = Mth.clamp(cfg.chatDisplayMode, 0, 3);
             if (chatKeySel < 4) cfg.chatDisplayMode = chatKeySel;
-            else cfg.chatDisplayLength = chatKeySel - 4;
+            else if (chatKeySel == 4) cfg.chatLatestOnly = false;
+            else if (chatKeySel == 5) cfg.chatLatestOnly = true;
             cfg.save();
             return true;
         }
@@ -3851,18 +4150,41 @@ public class ImmersiveScreenScreen extends Screen {
         for (int i = 0; i < 4; i++) {
             if (inside(mx, my, innerX, chatTypeRowY() + i * 20, innerW, BTN)) {
                 cfg.chatDisplayMode = i;
-                chatKeySel = i;
+                if (chatKeyMode) chatKeySel = i;
                 cfg.save();
                 return true;
             }
         }
-        for (int i = 0; i < 4; i++) {
-            if (inside(mx, my, innerX, chatLengthRowY() + i * 20, innerW, BTN)) {
-                cfg.chatDisplayLength = i;
-                chatKeySel = 4 + i;
-                cfg.save();
-                return true;
+        if (inside(mx, my, innerX, chatNormalRowY(), innerW, BTN)) {
+            cfg.chatLatestOnly = false;
+            if (chatKeyMode) chatKeySel = 4;
+            cfg.save();
+            return true;
+        }
+        if (inside(mx, my, innerX, chatLatestRowY(), innerW, BTN)) {
+            cfg.chatLatestOnly = true;
+            if (chatKeyMode) chatKeySel = 5;
+            cfg.save();
+            return true;
+        }
+        int countRowY = chatCountRowY();
+        Component limitLabel = Component.translatable("gui.videoplayer_immersiveviewing.chat.latest_limit");
+        int leftX = innerX + font.width(limitLabel) + 6;
+        int numX = leftX + CHAT_ARROW_W + 2;
+        int rightX = numX + CHAT_NUM_W + 2;
+        if (inside(mx, my, innerX, countRowY, innerW, BTN)) {
+            if (cfg.chatLatestOnly) {
+                if (inside(mx, my, leftX, countRowY, CHAT_ARROW_W, BTN)) {
+                    cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount - 1, 1, 7);
+                    if (chatKeyMode) chatKeySel = 6;
+                    cfg.save();
+                } else if (inside(mx, my, rightX, countRowY, CHAT_ARROW_W, BTN)) {
+                    cfg.chatLatestCount = Mth.clamp(cfg.chatLatestCount + 1, 1, 7);
+                    if (chatKeyMode) chatKeySel = 6;
+                    cfg.save();
+                }
             }
+            return true;
         }
         return true;
     }
@@ -3886,7 +4208,7 @@ public class ImmersiveScreenScreen extends Screen {
         qualityY = (height - qualityH) / 2;
     }
 
-    private void toggleQualityPanel() {
+    private void toggleQualityPanel(boolean viaKeyboard) {
         stopObserveKey();
         if (qualityPanelOpen) {
             qualityPanelOpen = false;
@@ -3900,17 +4222,20 @@ public class ImmersiveScreenScreen extends Screen {
         chatPanelOpen = false;
         if (queueOpen) closeQueueWindow();
         qualityPanelOpen = true;
+        qualityKeyMode = viaKeyboard;
         qualityRows.clear();
         List<MenuItem> items = menuItems("quality");
         qualityKeySel = -1;
-        for (int i = 0; i < items.size(); i++) {
-            MenuItem it = items.get(i);
-            if (it.kind() == MenuItem.OPTION && it.selected() && !it.disabled()) { qualityKeySel = i; break; }
-        }
-        if (qualityKeySel < 0) {
+        if (viaKeyboard) {
             for (int i = 0; i < items.size(); i++) {
                 MenuItem it = items.get(i);
-                if (it.kind() == MenuItem.OPTION && !it.disabled()) { qualityKeySel = i; break; }
+                if (it.kind() == MenuItem.OPTION && it.selected() && !it.disabled()) { qualityKeySel = i; break; }
+            }
+            if (qualityKeySel < 0) {
+                for (int i = 0; i < items.size(); i++) {
+                    MenuItem it = items.get(i);
+                    if (it.kind() == MenuItem.OPTION && !it.disabled()) { qualityKeySel = i; break; }
+                }
             }
         }
         computeQualityPanel();
@@ -3938,7 +4263,7 @@ public class ImmersiveScreenScreen extends Screen {
                 case MenuItem.SPACER -> cy += 6;
                 default -> {
                     boolean hover = inside(mouseX, mouseY, innerX, cy, innerW, 18);
-                    boolean keySel = qualityKeySel == i;
+                    boolean keySel = qualityKeyMode && qualityKeySel == i;
                     if ((hover || keySel) && !item.disabled()) g.fill(innerX, cy, innerX + innerW, cy + 18, SELECTED_BG);
                     if (keySel && !item.disabled()) g.renderOutline(innerX, cy, innerW, 18, ACCENT);
                     drawRadio(g, innerX + 6, cy + 4, item.selected(), item.disabled());
@@ -3955,6 +4280,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private boolean handleQualityPanelKey(int keyCode) {
+        if (!qualityKeyMode) return false;
         List<MenuItem> items = menuItems("quality");
         List<Integer> selectable = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
