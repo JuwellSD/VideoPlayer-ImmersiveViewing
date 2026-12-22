@@ -1529,7 +1529,12 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawVideoInto(GuiGraphics g, int w, int h, float u1, float u2) {
-        g.fill(0, 0, w, h, 0xFF000000);
+        int bg = switch (ClientConfig.get().letterboxBg) {
+            case 1 -> 0xFFFFFFFF;
+            case 2 -> 0;
+            default -> 0xFF000000;
+        };
+        if (bg != 0) g.fill(0, 0, w, h, bg);
         int texId = target.displayTextureId();
         if (texId < 0) return;
         ResourceLocation tex = ScreenRenderer.textureIdentifier(texId);
@@ -2144,6 +2149,16 @@ public class ImmersiveScreenScreen extends Screen {
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sync"), false, target == null || !canScreen(VideoPermissionAction.SYNC)));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.vote_skip"), false, target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
                 list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
+                if (!VrBridge.isVrActive()) {
+                    int bgMode = ClientConfig.get().letterboxBg;
+                    String bgKey = switch (bgMode) {
+                        case 1 -> "gui.videoplayer_immersiveviewing.manage.letterbox.white";
+                        case 2 -> "gui.videoplayer_immersiveviewing.manage.letterbox.transparent";
+                        default -> "gui.videoplayer_immersiveviewing.manage.letterbox.black";
+                    };
+                    list.add(MenuItem.spacer());
+                    list.add(MenuItem.option(Component.translatable(bgKey), false, false, "letterbox_bg"));
+                }
             }
             case "video_type" -> {
                 Boolean ov = stereoOverride();
@@ -3029,6 +3044,12 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "manage" -> {
                 closePopupIfNotVrStyle();
+                if ("letterbox_bg".equals(action)) {
+                    ClientConfig cfg = ClientConfig.get();
+                    cfg.letterboxBg = (cfg.letterboxBg + 1) % 3;
+                    cfg.save();
+                    return;
+                }
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
                 } else if (idx == 1) {

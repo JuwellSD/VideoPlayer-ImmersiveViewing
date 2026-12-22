@@ -48,6 +48,8 @@ public final class ClientConfig {
     public int chatLatestCount = 2;
     /** Legacy v1 field (0=normal, 1-3=latest N); migrated to chatLatestOnly/chatLatestCount and saved as -1. */
     public int chatDisplayLength = -1;
+    /** Desktop auto-fit empty area background: 0=black bars, 1=white bars, 2=transparent (show MC world). */
+    public int letterboxBg = 0;
     /** VR CC subtitle display target on the floating screen: 0=off, 1=bottom inside screen, 2=hanging below screen. */
     public int vrSubtitleScreen = 1;
     /** Show CC subtitles on the VR arm UI (default on). */
@@ -108,6 +110,7 @@ public final class ClientConfig {
                         c.configVersion = 2;
                     }
                     if (c.vrSubtitleScreen < 0 || c.vrSubtitleScreen > 2) c.vrSubtitleScreen = 1;
+                    if (c.letterboxBg < 0 || c.letterboxBg > 2) c.letterboxBg = 0;
                     if (Double.isNaN(c.vrSoftDelay) || Double.isInfinite(c.vrSoftDelay)) c.vrSoftDelay = 0.18;
                     c.vrSoftDelay = Math.max(0.05, Math.min(0.50, Math.round(c.vrSoftDelay * 100.0) / 100.0));
                     return c;
