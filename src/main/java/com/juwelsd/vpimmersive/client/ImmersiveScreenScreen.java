@@ -2701,9 +2701,7 @@ public class ImmersiveScreenScreen extends Screen {
             return true;
         }
         if (vrSettingsOpen && !vrSliderDrag.isEmpty()) {
-            computeVrPanel();
-            int innerX = vrX + 14, innerW = vrW - 28;
-            applyVrSlider(vrSliderDrag, mx, innerX, innerW);
+            applyVrSliderDrag(mx);
             return true;
         }
         if (!draggingSlider.isEmpty()) {
@@ -3943,9 +3941,13 @@ public class ImmersiveScreenScreen extends Screen {
 
     private void computeVrPanel() {
         vrW = Math.min(380, Math.max(280, width - 60));
-        vrH = 212;
+        vrH = 250;
         vrX = (width - vrW) / 2;
         vrY = (height - vrH) / 2;
+    }
+
+    private static int vrModeButtonWidth(int innerW) {
+        return Math.max(80, (innerW - 4) * 45 / 100);
     }
 
     private static int vrDistanceToSlider(double d) {
@@ -3966,39 +3968,69 @@ public class ImmersiveScreenScreen extends Screen {
         return Math.round(s * 10.0) / 10.0;
     }
 
-    private void applyVrSlider(String which, double mx, int innerX, int innerW) {
-        float r = Mth.clamp((float) ((mx - innerX - 2) / (innerW - 4)), 0f, 1f);
-        int v = Math.round(r * 100f);
+    private static int vrSoftDelayToSlider(double d) {
+        return Mth.clamp(Math.round((float) ((d - 0.05) / 0.45) * 100f), 0, 100);
+    }
+
+    private static double vrSliderToSoftDelay(int v) {
+        double d = 0.05 + Mth.clamp(v, 0, 100) * 0.45 / 100.0;
+        return Math.round(d * 100.0) / 100.0;
+    }
+
+    private void setVrSliderValue(String which, int v) {
         ClientConfig cfg = ClientConfig.get();
         if ("distance".equals(which)) {
             cfg.vrDistance = vrSliderToDistance(v);
             VrBridge.syncFixedDistance();
-        } else {
+        } else if ("size".equals(which)) {
             cfg.vrSize = vrSliderToSize(v);
+        } else if ("soft_delay".equals(which)) {
+            cfg.vrSoftDelay = vrSliderToSoftDelay(v);
         }
     }
 
-    private void drawVrSlider(GuiGraphics g, String which, int x, int y, int w, int mouseX, int mouseY, double value, int sliderValue, Component label) {
-        boolean hover = isInside(mouseX, mouseY, x, y, w, BTN);
-        if (vrSliderDrag.equals(which)) {
+    private void applyVrSlider(String which, double mx, int x, int w) {
+        float r = Mth.clamp((float) ((mx - x - 2) / (w - 4)), 0f, 1f);
+        int v = Math.round(r * 100f);
+        setVrSliderValue(which, v);
+    }
+
+    private void applyVrSliderDrag(double mx) {
+        computeVrPanel();
+        int innerX = vrX + 14, innerW = vrW - 28;
+        if ("soft_delay".equals(vrSliderDrag)) {
+            int gap = 4;
+            int modeW = vrModeButtonWidth(innerW);
+            applyVrSlider(vrSliderDrag, mx, innerX + modeW + gap, innerW - modeW - gap);
+        } else {
+            applyVrSlider(vrSliderDrag, mx, innerX, innerW);
+        }
+    }
+
+    private void drawVrSlider(GuiGraphics g, String which, int x, int y, int w, int mouseX, int mouseY,
+                              int sliderValue, Component label, boolean disabled, Component tooltip) {
+        boolean over = isInside(mouseX, mouseY, x, y, w, BTN);
+        boolean hover = over && !disabled;
+        if (vrSliderDrag.equals(which) && !disabled) {
             float r = Mth.clamp((mouseX - x - 2) / (float) (w - 4), 0f, 1f);
             sliderValue = Math.round(r * 100f);
-            if ("distance".equals(which)) {
-                ClientConfig.get().vrDistance = vrSliderToDistance(sliderValue);
-                VrBridge.syncFixedDistance();
-            } else {
-                ClientConfig.get().vrSize = vrSliderToSize(sliderValue);
-            }
+            setVrSliderValue(which, sliderValue);
         }
         drawButtonBox(g, x, y, w, hover, NODE_BODY);
         int trackX = x + 4, trackY = y + BTN - 6, trackW = w - 8;
         g.fill(trackX, trackY, trackX + trackW, trackY + 2, TRACK);
         int fill = Math.round(trackW * Mth.clamp(sliderValue, 0, 100) / 100f);
-        g.fill(trackX, trackY, trackX + fill, trackY + 2, ACCENT);
+        // Disabled style mirrors the locked progress bar: grey fill, red knob.
+        g.fill(trackX, trackY, trackX + fill, trackY + 2, disabled ? LOCKED : ACCENT);
         int knob = trackX + Mth.clamp(fill, 0, trackW) - 2;
-        g.fill(knob, trackY - 2, knob + 4, trackY + 4, TEXT);
-        g.drawString(font, label, x + 4, y + 2, TEXT, true);
-        if (hover) addTooltip(label.copy(), ChatFormatting.YELLOW);
+        g.fill(knob, trackY - 2, knob + 4, trackY + 4, disabled ? 0xFFE05A4A : TEXT);
+        g.drawString(font, label, x + 4, y + 2, disabled ? LOCKED : TEXT, true);
+        if (over) {
+            addTooltipLine(tooltip != null ? tooltip : label.copy(), ChatFormatting.YELLOW);
+            if (disabled) {
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.disabled"), ChatFormatting.GRAY);
+            }
+        }
     }
 
     private void drawVrSettingsPanel(GuiGraphics g, int mouseX, int mouseY) {
@@ -4012,18 +4044,22 @@ public class ImmersiveScreenScreen extends Screen {
         int distLabelY = vrY + 32, distRow = vrY + 44;
         int sizeLabelY = vrY + 70, sizeRow = vrY + 82;
         int followLabelY = vrY + 110, followRow = vrY + 122;
+        int modeLabelY = vrY + 148, modeRow = vrY + 160;
+        int moveLabelY = vrY + 186, moveRow = vrY + 198;
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.distance"), innerX, distLabelY, TEXT_DIM, true);
-        drawVrSlider(g, "distance", innerX, distRow, innerW, mouseX, mouseY, cfg.vrDistance,
+        drawVrSlider(g, "distance", innerX, distRow, innerW, mouseX, mouseY,
                 vrDistanceToSlider(cfg.vrDistance),
                 Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.distance_value").getString()
-                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrDistance))));
+                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrDistance))),
+                false, null);
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.size"), innerX, sizeLabelY, TEXT_DIM, true);
-        drawVrSlider(g, "size", innerX, sizeRow, innerW, mouseX, mouseY, cfg.vrSize,
+        drawVrSlider(g, "size", innerX, sizeRow, innerW, mouseX, mouseY,
                 vrSizeToSlider(cfg.vrSize),
                 Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.size_value").getString()
-                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))));
+                        .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))),
+                false, null);
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
         int gap = 4;
@@ -4036,12 +4072,24 @@ public class ImmersiveScreenScreen extends Screen {
                 Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.stop"));
         bx += bw + gap;
         drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.reset_angle"));
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.reset_angle"), cfg.vrFollow);
         bx += bw + gap;
         drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.upright"));
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.upright"), cfg.vrFollow);
 
-        int moveLabelY = vrY + 148, moveRow = vrY + 160;
+        // Follow feel setting: mode toggle on the left, soft-follow delay slider on the right.
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode_setting"), innerX, modeLabelY, TEXT_DIM, true);
+        int modeW = vrModeButtonWidth(innerW);
+        int delayX = innerX + modeW + gap;
+        int delayW = innerW - modeW - gap;
+        drawnVrModeToggleButton(g, innerX, modeRow, modeW, mouseX, mouseY, cfg.vrFollowSoft);
+        drawVrSlider(g, "soft_delay", delayX, modeRow, delayW, mouseX, mouseY,
+                vrSoftDelayToSlider(cfg.vrSoftDelay),
+                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay").getString()
+                        .formatted(String.format(java.util.Locale.ROOT, "%.2f", cfg.vrSoftDelay))),
+                !cfg.vrFollowSoft,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.tooltip"));
+
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move"), innerX, moveLabelY, TEXT_DIM, true);
         drawnVrFollowButton(g, innerX, moveRow, innerW, mouseX, mouseY, cfg.vrAllowMove,
                 Component.translatable(cfg.vrAllowMove
@@ -4056,18 +4104,48 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, "X", cx + 2, cy + 3, xHover ? ACCENT : TEXT_DIM, true);
     }
 
+    /** Centered label that shrinks to fit inside a button so long translations never overflow. */
+    private void drawCenteredFit(GuiGraphics g, Component label, int centerX, int y, int maxWidth, int color) {
+        int tw = font.width(label);
+        if (tw <= maxWidth || tw <= 0) {
+            g.drawCenteredString(font, label, centerX, y, color);
+            return;
+        }
+        float scale = maxWidth / (float) tw;
+        g.pose().pushPose();
+        g.pose().translate(centerX, y + (1f - scale) * 4f, 0f);
+        g.pose().scale(scale, scale, 1f);
+        g.drawString(font, label, -tw / 2, 0, color, true);
+        g.pose().popPose();
+    }
+
     private void drawnVrFollowButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
                                      boolean selected, Component label) {
         boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
         drawButtonBox(g, x, y, w, hover, selected ? 0xFF3A3320 : NODE_BODY);
         if (selected) g.renderOutline(x, y, w, BTN, ACCENT);
-        g.drawCenteredString(font, label, x + w / 2, y + 5, selected ? ACCENT : TEXT);
+        drawCenteredFit(g, label, x + w / 2, y + 5, w - 4, selected ? ACCENT : TEXT);
     }
 
-    private void drawnVrActionButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, Component label) {
-        boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
+    private void drawnVrActionButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
+                                     Component label, boolean disabled) {
+        boolean hover = !disabled && inside(mouseX, mouseY, x, y, w, BTN);
         drawButtonBox(g, x, y, w, hover, hover ? SELECTED_BG : NODE_BODY);
-        g.drawCenteredString(font, label, x + w / 2, y + 5, hover ? ACCENT : TEXT);
+        drawCenteredFit(g, label, x + w / 2, y + 5, w - 4, disabled ? LOCKED : (hover ? ACCENT : TEXT));
+    }
+
+    private void drawnVrModeToggleButton(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, boolean soft) {
+        boolean hover = inside(mouseX, mouseY, x, y, w, BTN);
+        drawButtonBox(g, x, y, w, hover, soft ? SELECTED_BG : NODE_BODY);
+        if (soft) g.renderOutline(x, y, w, BTN, ACCENT);
+        Component label = Component.translatable(soft
+                ? "gui.videoplayer_immersiveviewing.vr.follow_mode.soft"
+                : "gui.videoplayer_immersiveviewing.vr.follow_mode.rigid");
+        drawCenteredFit(g, label, x + w / 2, y + 5, w - 4, hover || soft ? ACCENT : TEXT);
+        if (hover) {
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode.rigid.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode.soft.desc"), ChatFormatting.WHITE);
+        }
     }
 
     private boolean handleVrSettingsClick(double mx, double my, int button) {
@@ -4083,6 +4161,7 @@ public class ImmersiveScreenScreen extends Screen {
         }
         int pad = 14, innerX = vrX + pad, innerW = vrW - pad * 2;
         int distRow = vrY + 44, sizeRow = vrY + 82, followRow = vrY + 122;
+        int modeRow = vrY + 160, moveRow = vrY + 198;
         if (inside(mx, my, innerX, distRow, innerW, BTN)) {
             vrSliderDrag = "distance";
             applyVrSlider("distance", mx, innerX, innerW);
@@ -4098,29 +4177,48 @@ public class ImmersiveScreenScreen extends Screen {
         int bx = innerX;
         ClientConfig cfg = ClientConfig.get();
         if (inside(mx, my, bx, followRow, bw, BTN)) {
-            cfg.vrFollow = true;
+            if (!cfg.vrFollow) {
+                cfg.vrFollow = true;
+                cfg.save();
+                VrBridge.onFollowChanged(true);
+            }
+            return true;
+        }
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
+            if (cfg.vrFollow) {
+                // Capture the currently displayed pose (including soft-follow lag) before leaving follow.
+                VrBridge.onFollowChanged(false);
+                cfg.vrFollow = false;
+                cfg.save();
+            }
+            return true;
+        }
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
+            if (!cfg.vrFollow) VrBridge.resetAngle();
+            return true;
+        }
+        bx += bw + gap;
+        if (inside(mx, my, bx, followRow, bw, BTN)) {
+            if (!cfg.vrFollow) VrBridge.uprightScreen();
+            return true;
+        }
+        int modeW = vrModeButtonWidth(innerW);
+        int delayX = innerX + modeW + gap;
+        int delayW = innerW - modeW - gap;
+        if (inside(mx, my, innerX, modeRow, modeW, BTN)) {
+            cfg.vrFollowSoft = !cfg.vrFollowSoft;
             cfg.save();
-            VrBridge.onFollowChanged(true);
             return true;
         }
-        bx += bw + gap;
-        if (inside(mx, my, bx, followRow, bw, BTN)) {
-            cfg.vrFollow = false;
-            cfg.save();
-            VrBridge.onFollowChanged(false);
+        if (inside(mx, my, delayX, modeRow, delayW, BTN)) {
+            if (cfg.vrFollowSoft) {
+                vrSliderDrag = "soft_delay";
+                applyVrSlider("soft_delay", mx, delayX, delayW);
+            }
             return true;
         }
-        bx += bw + gap;
-        if (inside(mx, my, bx, followRow, bw, BTN)) {
-            VrBridge.resetAngle();
-            return true;
-        }
-        bx += bw + gap;
-        if (inside(mx, my, bx, followRow, bw, BTN)) {
-            VrBridge.uprightScreen();
-            return true;
-        }
-        int moveRow = vrY + 160;
         if (inside(mx, my, innerX, moveRow, innerW, BTN)) {
             cfg.vrAllowMove = !cfg.vrAllowMove;
             cfg.save();

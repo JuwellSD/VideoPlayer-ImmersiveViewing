@@ -15,6 +15,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import net.minecraft.client.KeyMapping;
@@ -67,6 +68,9 @@ final class VrCompatImpl {
     private static boolean fixedInitialized;
     private static Vec3 lastFollowPos;
     private static Matrix4f lastFollowRot;
+    private static final Quaternionf softFollowRot = new Quaternionf();
+    private static boolean softFollowInit;
+    private static long softFollowLastNanos;
 
     private static int dragHand = -1;
     private static Vec3 dragStartCtrlPos;
@@ -112,6 +116,8 @@ final class VrCompatImpl {
         fixedInitialized = false;
         lastFollowPos = null;
         lastFollowRot = null;
+        softFollowInit = false;
+        softFollowLastNanos = 0L;
         resizeActive = false;
         // If either trigger is already held when the viewer opens, require a fresh press.
         resizeBothPrev = true;
@@ -149,6 +155,8 @@ final class VrCompatImpl {
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
+        softFollowInit = false;
+        softFollowLastNanos = 0L;
         if (resizeActive) {
             try {
                 ClientConfig.get().save();
@@ -268,21 +276,68 @@ final class VrCompatImpl {
         return new Matrix4f(data.hmd.getMatrix());
     }
 
-    private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
-        Vec3 hp = data.hmd.getPosition();
+    private static Vector3f normalizedHeadDirection(VRData data) {
         Vector3f dir = new Vector3f(data.hmd.getDirection());
         float len = Math.max(1.0e-4f, dir.length());
         dir.div(len);
+        return dir;
+    }
+
+    /** Rigid follow: screen sits at the current view center, fully locked to head rotation. */
+    private static void computeRigidFollow(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
+        Vec3 hp = data.hmd.getPosition();
+        Vector3f dir = normalizedHeadDirection(data);
         double dist = Math.max(0.5, ClientConfig.get().vrDistance) * data.worldScale;
-        Vec3 pos = new Vec3(hp.x + dir.x * dist, hp.y + dir.y * dist, hp.z + dir.z * dist);
-        posOut[0] = pos;
+        posOut[0] = new Vec3(hp.x + dir.x * dist, hp.y + dir.y * dist, hp.z + dir.z * dist);
         rotOut[0] = headRotation(data);
+    }
+
+    /**
+     * Follow transform: rotation is exponentially smoothed toward the head orientation when soft
+     * follow is enabled (frame-rate independent, no overshoot); position stays rigidly anchored to
+     * the head at the configured distance, so the screen never trails behind while walking or
+     * changes distance while turning.
+     */
+    private static void computeFollowTransform(VRData data, Vec3[] posOut, Matrix4f[] rotOut) {
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.vrFollowSoft) {
+            softFollowInit = false;
+            softFollowLastNanos = 0L;
+            computeRigidFollow(data, posOut, rotOut);
+            return;
+        }
+        Vector3f dir = normalizedHeadDirection(data);
+        Quaternionf qHead = new Quaternionf().setFromNormalized(headRotation(data));
+        long now = System.nanoTime();
+        if (!softFollowInit) {
+            softFollowRot.set(qHead);
+            softFollowInit = true;
+            softFollowLastNanos = now;
+        } else {
+            long age = now - softFollowLastNanos;
+            softFollowLastNanos = now;
+            float dt = Mth.clamp(age * 1.0e-9f, 0f, 0.25f);
+            if (dt > 0f) {
+                float tau = (float) Mth.clamp(cfg.vrSoftDelay, 0.05, 0.50);
+                float alpha = 1f - (float) Math.exp(-dt / tau);
+                softFollowRot.slerp(qHead, alpha);
+                softFollowRot.normalize();
+            }
+        }
+        Vector3f localDir = new Quaternionf(qHead).conjugate().transform(dir, new Vector3f());
+        Vector3f smoothDir = softFollowRot.transform(localDir, new Vector3f());
+        float len = Math.max(1.0e-4f, smoothDir.length());
+        smoothDir.div(len);
+        Vec3 hp = data.hmd.getPosition();
+        double dist = Math.max(0.5, cfg.vrDistance) * data.worldScale;
+        posOut[0] = new Vec3(hp.x + smoothDir.x * dist, hp.y + smoothDir.y * dist, hp.z + smoothDir.z * dist);
+        rotOut[0] = new Matrix4f().rotation(softFollowRot);
     }
 
     private static void captureFixedFrom(VRData data) {
         Vec3[] p = new Vec3[1];
         Matrix4f[] r = new Matrix4f[1];
-        computeFollowTransform(data, p, r);
+        computeRigidFollow(data, p, r);
         fixedPos = p[0];
         fixedRot = r[0];
         fixedInitialized = true;
@@ -368,9 +423,29 @@ final class VrCompatImpl {
     static void onFollowChanged(boolean follow) {
         if (follow) {
             fixedInitialized = false;
+            softFollowInit = false;
+            softFollowLastNanos = 0L;
             clearDrag();
         } else {
-            captureFixed();
+            // Switching to fixed mode keeps the screen exactly where it is currently drawn,
+            // including any soft-follow lag, so it never jumps.
+            captureDisplayedFollowAsFixed();
+            clearDrag();
+        }
+    }
+
+    private static void captureDisplayedFollowAsFixed() {
+        try {
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null || dh.vrPlayer == null || dh.vrPlayer.vrdata_world_render == null) return;
+            VRData data = dh.vrPlayer.vrdata_world_render;
+            Vec3[] p = new Vec3[1];
+            Matrix4f[] r = new Matrix4f[1];
+            computeFollowTransform(data, p, r);
+            fixedPos = p[0];
+            fixedRot = r[0];
+            fixedInitialized = true;
+        } catch (Throwable ignored) {
         }
     }
 

@@ -170,12 +170,13 @@ With [Vivecraft](https://www.vivecraft.org/) (1.21.1 NeoForge) installed and VR 
   - Follows your head by default, so you can lie down and turn around while watching;
   - Is never occluded by blocks or models (visible through walls);
   - Supports correct per-eye stereo for side-by-side 3D videos.
-- Open **Floating Screen Settings** from the VR arm UI:
+- Open **VR & Floating Screen Settings** from the VR arm UI:
   - **Screen Distance**: 1.0–6.0 blocks;
   - **Screen Size**: 0.4×–2.0×;
-  - **Follow Mode**: Start Follow / Stop Follow;
-  - **Reset Angle**: bring the screen back in front of you at the current size;
-  - **Straighten Screen**: keep position and remove tilt/roll so the screen is upright in the world;
+  - **Screen Follow**: Follow Mode / Fixed Mode;
+  - **Reset Angle**: bring the screen back in front of you at the current size (fixed mode only; greyed out while following);
+  - **Upright Screen**: keep position and remove tilt/roll so the screen is upright in the world (fixed mode only; greyed out while following);
+  - **Follow Mode Setting**: click the left button to switch between **Follow Mode: Rigid** and **Follow Mode: Soft**; the **Delay** slider on the right (0.05–0.50 s, default 0.18 s, only adjustable in Soft mode and greyed out in Rigid) controls how much Soft follow lags behind your view — higher values follow more slowly and reduce motion sickness. Rigid keeps the floating screen locked to your view center; Soft only slightly delays rotation while keeping the screen at a fixed distance from your head;
   - **Allow Movement**: enables controller movement and turning;
   - **Hide Specific UI**: hide the arm UI / hide the floating screen (remembered across sessions; on desktop the arm UI is always visible).
 
@@ -183,7 +184,7 @@ With [Vivecraft](https://www.vivecraft.org/) (1.21.1 NeoForge) installed and VR 
 
 | Action | Effect |
 | --- | --- |
-| Grip button (either hand) | While not following, holding grip makes the screen rigidly follow that controller: it copies the controller's position and rotation 1:1; releasing stops it there |
+| Grip button (either hand) | In Fixed mode, holding grip makes the screen rigidly follow that controller: it copies the controller's position and rotation 1:1; releasing stops it there |
 | Aim the right controller at the screen + press both triggers | Two-hand resize: move hands apart to enlarge, closer to shrink (0.4×–2.0×, saved). Once started, resize continues even if the right hand leaves the screen; releasing either trigger ends it, and you must re-aim and press both triggers again to resize |
 | Head movement | Physically turn your head to look around (in follow mode the screen stays in front of you) |
 | Left stick while Allow Movement is on | Move (uses Vivecraft's left-stick movement binding) |
@@ -192,13 +193,13 @@ With [Vivecraft](https://www.vivecraft.org/) (1.21.1 NeoForge) installed and VR 
 
 > Input follows Vivecraft/SteamVR controller bindings; if you rebind controls in Vivecraft or SteamVR, movement, turning, trigger, and grip bindings follow them.
 
-### Follow / Stop Follow Persistence
+### Follow Mode / Fixed Mode Persistence
 
-- Clicking "Stop Follow" fixes the screen at its current world position; "Start Follow" makes it follow your head again.
+- Clicking "Fixed Mode" fixes the screen at its current world position (in Soft follow this keeps the slightly delayed on-screen pose without snapping); "Follow Mode" makes it follow your head again.
 - Each screen's fixed position and orientation are stored in the local config **relative to the player's feet position and body yaw**:
-  - Next time you enter the same screen, if a fixed pose was saved and is within 20 blocks of you, the viewer starts in "Stop Follow" mode at that relative position/orientation;
-  - Clicking "Start Follow" during a session is temporary and does not clear the saved fixed pose; next entry returns to the fixed pose;
-  - Clicking "Stop Follow" again overwrites the saved fixed pose;
+  - Next time you enter the same screen, if a fixed pose was saved and is within 20 blocks of you, the viewer starts in "Fixed Mode" at that relative position/orientation;
+  - Clicking "Follow Mode" during a session is temporary and does not clear the saved fixed pose; next entry returns to the fixed pose;
+  - Switching to "Fixed Mode" again overwrites the saved fixed pose;
   - If the saved pose is more than 20 blocks away, the viewer falls back to following this time without clearing the saved pose;
   - Screen distance and size are remembered globally, not per screen.
 
@@ -244,7 +245,7 @@ A: Stereo is currently VR-only; desktop shows the left-eye frame.
 A: Press T or click the chat icon in the top bar and choose the display type and length in Message Display. By default messages are hidden and only the latest 2 are kept.
 
 **Q: In VR, the screen blocks my view or is in an awkward position. What should I do?**
-A: Open Floating Screen Settings in the arm UI to adjust distance/size. Click "Stop Follow" and use the grip button to place the screen where you like; its position is remembered on exit.
+A: Open VR & Floating Screen Settings in the arm UI to adjust distance/size. Click "Fixed Mode" and use the grip button to place the screen where you like; its position is remembered on exit. If you feel motion sick, try "Follow Mode: Soft".
 
 ---
 
@@ -257,7 +258,7 @@ A: Open Floating Screen Settings in the arm UI to adjust distance/size. Click "S
 
 ### v1.0.0
 
-- Initial release: fullscreen immersive viewing, Immersive Viewing Glasses item and recipe, global lock, top/bottom toolbars, Temporary Observe (with movement and custom movement keys), Message Display chat bar, overhead status sync, play queue, and complete Vivecraft VR support (floating screen, arm UI, grip dragging, two-hand resize, movement/turning, fixed-pose persistence).
+- Initial release: fullscreen immersive viewing, Immersive Viewing Glasses item and recipe, global lock, top/bottom toolbars, Temporary Observe (with movement and custom movement keys), Message Display chat bar, overhead status sync, play queue, and complete Vivecraft VR support (floating screen, arm UI, grip dragging, two-hand resize, movement/turning, fixed-pose persistence, rigid/soft follow).
 
 ---
 

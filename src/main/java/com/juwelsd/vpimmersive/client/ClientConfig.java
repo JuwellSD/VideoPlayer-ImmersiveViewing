@@ -23,6 +23,10 @@ public final class ClientConfig {
 
     // ---- VR floating screen preferences
     public boolean vrFollow = true;
+    /** Follow mode feel: true = soft (slightly delayed rotation), false = rigid (locked to view center). */
+    public boolean vrFollowSoft = true;
+    /** Soft follow smoothing time constant in seconds (0.05 - 0.50). */
+    public double vrSoftDelay = 0.18;
     public double vrDistance = 2.5;
     public double vrSize = 1.0;
     /** Persisted VR floating-screen visibility; defaults to shown until the player hides it. */
@@ -67,6 +71,8 @@ public final class ClientConfig {
                     if (c.vrFixedPoses == null) c.vrFixedPoses = new LinkedHashMap<>();
                     if (c.chatDisplayMode < 0 || c.chatDisplayMode > 3) c.chatDisplayMode = 0;
                     if (c.chatDisplayLength < 0 || c.chatDisplayLength > 3) c.chatDisplayLength = 2;
+                    if (Double.isNaN(c.vrSoftDelay) || Double.isInfinite(c.vrSoftDelay)) c.vrSoftDelay = 0.18;
+                    c.vrSoftDelay = Math.max(0.05, Math.min(0.50, Math.round(c.vrSoftDelay * 100.0) / 100.0));
                     return c;
                 }
             }
