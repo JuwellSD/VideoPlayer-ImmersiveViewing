@@ -2368,7 +2368,8 @@ public class ImmersiveScreenScreen extends Screen {
             }
             case "fit" -> {
                 Boolean ov = fitOverride();
-                boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
+                // Screen fit is exempt from the global lock (see docs); only server permission/target checks disable it.
+                boolean dis = target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
                 boolean screenStretch = target != null && target.fill;
                 list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.fit")));
                 list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.local")));
@@ -3260,10 +3261,10 @@ public class ImmersiveScreenScreen extends Screen {
                     case "local_auto" -> ClientConfig.get().setFit(screenKey(), false);
                     case "local_follow" -> ClientConfig.get().clearFit(screenKey());
                     case "global_stretch" -> {
-                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, true);
+                        if (canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, true);
                     }
                     case "global_auto" -> {
-                        if (!globalLocked && canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, false);
+                        if (canScreen(VideoPermissionAction.UPDATE_SCREEN)) setScreenFill(target, false);
                     }
                 }
                 return;

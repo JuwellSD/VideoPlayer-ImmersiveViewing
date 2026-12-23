@@ -141,7 +141,7 @@ The vanilla chat box is covered by the fullscreen video, so Message Display lets
   - Chat messages: messages with a chat source (normal player chat, `/say`, private messages, team messages, emote commands, etc.);
   - System messages: all other vanilla chat messages (join/leave, death messages, command feedback, server announcements, VideoPlayer vote-skip broadcasts, etc.);
   - Action-bar messages above the hotbar never enter the chat box.
-- **Display Length**: Normal / Only show the latest messages; when the latter is selected, the "Latest message limit: ◀ N ▶" row sets 1–7 (default 2; greyed out and unclickable while disabled).
+- **Display Length**: Normal / Only show the latest messages; when the latter is selected, the "Latest message limit: ◀ N ▶" row sets 1–7 (default 2; greyed out and unclickable while disabled). New players default to Display Type "All messages" and Length "Normal" (i.e. show everything).
   - Normal: no fixed limit; as many lines as fit are stacked from bottom to top;
   - Latest N: only the latest N messages are kept; when a new message arrives, the overflow old message disappears immediately (no fade); without new messages, messages fade naturally from their arrival time;
   - Each message follows vanilla timing: about 10 seconds total, with the last ~2 seconds fading out along the vanilla curve (background and text fade together).
@@ -245,7 +245,7 @@ A: You may have bound one of your movement keys to E. The mod automatically disa
 A: Stereo is currently VR-only; desktop shows the left-eye frame.
 
 **Q: How do I show chat while watching fullscreen?**
-A: Press T or click the chat icon in the top bar and choose the display type and length in Message Display. By default messages are hidden and only the latest 2 are kept.
+A: Press T or click the chat icon in the top bar and choose the display type and length in Message Display. New players default to showing all messages (Display Type "All messages", Length "Normal").
 
 **Q: In VR, the screen blocks my view or is in an awkward position. What should I do?**
 A: Open VR & Floating Screen Settings in the arm UI to adjust distance/size. Click "Fixed Mode" and use the grip button to place the screen where you like; its position is remembered on exit. If you feel motion sick, try "Follow Mode: Soft".

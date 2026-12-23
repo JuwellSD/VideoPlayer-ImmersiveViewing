@@ -41,9 +41,9 @@ public final class ClientConfig {
     /** VR: allow left-stick movement while watching; desktop: allow WASD while holding E / observe. */
     public boolean vrAllowMove = false;
     /** Chat display in the viewer: 0=off, 1=chat messages only, 2=system messages only, 3=all. */
-    public int chatDisplayMode = 0;
+    public int chatDisplayMode = 3;
     /** Chat display length: true = only show the latest N messages; false = show all within lifetime. */
-    public boolean chatLatestOnly = true;
+    public boolean chatLatestOnly = false;
     /** Number of latest chat messages to keep when chatLatestOnly is on (1-7). */
     public int chatLatestCount = 2;
     /** Legacy v1 field (0=normal, 1-3=latest N); migrated to chatLatestOnly/chatLatestCount and saved as -1. */
@@ -90,7 +90,7 @@ public final class ClientConfig {
                     if (c.fit == null) c.fit = new LinkedHashMap<>();
                     if (c.stereo == null) c.stereo = new LinkedHashMap<>();
                     if (c.vrFixedPoses == null) c.vrFixedPoses = new LinkedHashMap<>();
-                    if (c.chatDisplayMode < 0 || c.chatDisplayMode > 3) c.chatDisplayMode = 0;
+                    if (c.chatDisplayMode < 0 || c.chatDisplayMode > 3) c.chatDisplayMode = 3;
                     if (c.chatDisplayLength >= 0) {
                         if (c.chatDisplayLength == 0) {
                             c.chatLatestOnly = false;
