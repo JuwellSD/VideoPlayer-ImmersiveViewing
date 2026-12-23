@@ -543,7 +543,7 @@ final class VrCompatImpl {
         if (!fixedInitialized || fixedPos == null || fixedRot == null) return;
         ImmersiveScreenScreen active = ClientState.activeScreen();
         // A hidden floating screen is completely inert: cancel any active grab and ignore grip.
-        if (active == null || active.isFloatingScreenHidden() || active.anyModalOpen()) {
+        if (active == null || active.isFloatingScreenHidden()) {
             clearDrag();
             return;
         }
@@ -629,7 +629,7 @@ final class VrCompatImpl {
         try {
             if (!isVrActive()) return null;
             ImmersiveScreenScreen active = ClientState.activeScreen();
-            if (active == null || active.anyModalOpen()) return new float[]{0f, 0f};
+            if (active == null) return new float[]{0f, 0f};
             ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
             if (dh == null || dh.vr == null || dh.vrSettings == null) return null;
             Vector2f axis = actionAxis2D(inputAction(dh, VivecraftVRMod.INSTANCE.keyFreeMoveStrafe));
@@ -671,12 +671,6 @@ final class VrCompatImpl {
         try {
             ClientConfig cfg = ClientConfig.get();
             if (!isVrActive() || !cfg.vrAllowMove) {
-                turnDeflected = false;
-                turnSign = 0f;
-                return;
-            }
-            ImmersiveScreenScreen active = ClientState.activeScreen();
-            if (active != null && active.anyModalOpen()) {
                 turnDeflected = false;
                 turnSign = 0f;
                 return;
@@ -788,7 +782,7 @@ final class VrCompatImpl {
                 return;
             }
             ImmersiveScreenScreen active = ClientState.activeScreen();
-            if (active == null || active.isFloatingScreenHidden()) {
+            if (active == null || active.isFloatingScreenHidden() || active.anyModalOpen()) {
                 endResizeGesture();
                 return;
             }
@@ -822,7 +816,7 @@ final class VrCompatImpl {
                 }
                 return;
             }
-            if (both && !resizeBothPrev && !active.anyModalOpen()) {
+            if (both && !resizeBothPrev) {
                 Vec3[] pos = new Vec3[1];
                 Matrix4f[] rot = new Matrix4f[1];
                 resolveTransform(data, pos, rot);

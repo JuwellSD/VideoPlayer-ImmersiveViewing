@@ -77,6 +77,7 @@
   "gui.videoplayer_immersiveviewing.vr.distance.disabled": "Not adjustable in Fixed Mode; switch to Follow Mode to adjust",
   "gui.videoplayer_immersiveviewing.vr.size": "Screen Size",
   "gui.videoplayer_immersiveviewing.vr.size_value": "Size: %s×",
+  "gui.videoplayer_immersiveviewing.vr.size.resize_tip": "After closing this window, aim your right hand at the screen and press both triggers to resize it",
   "gui.videoplayer_immersiveviewing.vr.follow": "Screen Follow",
   "gui.videoplayer_immersiveviewing.vr.follow.start": "Follow Mode",
   "gui.videoplayer_immersiveviewing.vr.follow.stop": "Fixed Mode",

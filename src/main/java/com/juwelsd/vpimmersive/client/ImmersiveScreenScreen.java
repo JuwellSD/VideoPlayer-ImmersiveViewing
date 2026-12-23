@@ -2000,7 +2000,6 @@ public class ImmersiveScreenScreen extends Screen {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.video_type.hint"), ChatFormatting.WHITE);
             } else if (id.equals("vr_settings")) {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.controls_tip"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.controls_warn"), ChatFormatting.YELLOW);
             }
         }
         return x + BTN + 4;
@@ -4542,7 +4541,8 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawVrSlider(GuiGraphics g, String which, int x, int y, int w, int mouseX, int mouseY,
-                              int sliderValue, Component label, boolean disabled, Component tooltip, Component disabledTooltip) {
+                              int sliderValue, Component label, boolean disabled, Component tooltip, Component disabledTooltip,
+                              Component extraTip) {
         boolean over = isInside(mouseX, mouseY, x, y, w, BTN);
         boolean hover = over && !disabled;
         if (vrSliderDrag.equals(which) && !disabled) {
@@ -4561,6 +4561,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, label, x + 4, y + 2, disabled ? LOCKED : TEXT, true);
         if (over) {
             addTooltipLine(tooltip != null ? tooltip : label.copy(), ChatFormatting.YELLOW);
+            if (extraTip != null) addTooltipLine(extraTip, ChatFormatting.YELLOW);
             if (disabled && disabledTooltip != null) {
                 addTooltipLine(disabledTooltip, ChatFormatting.GRAY);
             }
@@ -4587,14 +4588,15 @@ public class ImmersiveScreenScreen extends Screen {
                 Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.distance_value").getString()
                         .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrDistance))),
                 !cfg.vrFollow, null,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.distance.disabled"));
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.distance.disabled"), null);
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.size"), innerX, sizeLabelY, TEXT_DIM, true);
         drawVrSlider(g, "size", innerX, sizeRow, innerW, mouseX, mouseY,
                 vrSizeToSlider(cfg.vrSize),
                 Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.size_value").getString()
                         .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))),
-                false, null, null);
+                false, null, null,
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.size.resize_tip"));
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
         int gap = 4;
@@ -4624,7 +4626,7 @@ public class ImmersiveScreenScreen extends Screen {
                         .formatted(String.format(java.util.Locale.ROOT, "%.2f", cfg.vrSoftDelay))),
                 !cfg.vrFollowSoft,
                 Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.tooltip"),
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.disabled"));
+                Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.disabled"), null);
 
         g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move"), innerX, moveLabelY, TEXT_DIM, true);
         drawnVrFollowButton(g, innerX, moveRow, innerW, mouseX, mouseY, cfg.vrAllowMove,
@@ -4633,7 +4635,6 @@ public class ImmersiveScreenScreen extends Screen {
                         : "gui.videoplayer_immersiveviewing.vr.allow_move.off"));
         if (isInside(mouseX, mouseY, innerX, moveRow, innerW, BTN)) {
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.desc"), ChatFormatting.WHITE);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.warn"), ChatFormatting.YELLOW);
         }
 
         int cx = vrX + vrW - 22, cy = vrY + 8;

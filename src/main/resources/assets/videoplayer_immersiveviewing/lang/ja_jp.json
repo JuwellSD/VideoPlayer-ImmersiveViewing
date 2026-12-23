@@ -77,6 +77,7 @@
   "gui.videoplayer_immersiveviewing.vr.distance.disabled": "固定モードでは調整できません。追従モードに切り替えてください",
   "gui.videoplayer_immersiveviewing.vr.size": "画面サイズ",
   "gui.videoplayer_immersiveviewing.vr.size_value": "サイズ: %s×",
+  "gui.videoplayer_immersiveviewing.vr.size.resize_tip": "このウィンドウを閉じた後、右手を画面に向けたまま左右のトリガーを押すと画面を拡大/縮小できます",
   "gui.videoplayer_immersiveviewing.vr.follow": "追従方式",
   "gui.videoplayer_immersiveviewing.vr.follow.start": "追従モード",
   "gui.videoplayer_immersiveviewing.vr.follow.stop": "固定モード",
