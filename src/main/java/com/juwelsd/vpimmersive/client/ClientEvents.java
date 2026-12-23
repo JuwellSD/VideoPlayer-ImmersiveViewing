@@ -320,10 +320,10 @@ public final class ClientEvents {
         ImmersiveScreenScreen active = ClientState.activeScreen();
         if (active == null) ImmersiveScreenScreen.restoreVanillaGui();
         if (active != null && mc.screen != active) {
-            active.closeViewer(false);
+            active.cleanupReplaced();
         }
         if (mc.player == null || mc.level == null) {
-            if (active != null) active.closeViewer(false);
+            if (active != null) active.cleanupReplaced();
             return;
         }
         if (active != null) {

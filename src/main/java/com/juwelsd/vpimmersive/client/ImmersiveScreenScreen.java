@@ -474,6 +474,7 @@ public class ImmersiveScreenScreen extends Screen {
     private final List<Component> tooltipLines = new ArrayList<>();
 
     private boolean closing = false;
+    private boolean cleanupDone = false;
     private boolean mouseReleasedOnce = false;
 
     public ImmersiveScreenScreen(ClientVideoScreen target, ClientVideoArea area) {
@@ -521,6 +522,7 @@ public class ImmersiveScreenScreen extends Screen {
             ClientState.setWatching(minecraft.player.getUUID(), true);
         }
         globalLocked = true;
+        cleanupDone = false;
         subtitleLift = 0f;
         openMenu = null;
         danmakuPanelOpen = false;
@@ -979,8 +981,17 @@ public class ImmersiveScreenScreen extends Screen {
 
     @Override
     public void removed() {
-        if (!closing) closeViewer(false);
-        else finishCleanup();
+        // Called by Minecraft before switching to another screen (including the disconnect
+        // screen). Just clean up; calling setScreen(null) here would recurse and crash with
+        // "Trying to return to in-game GUI during disconnection".
+        closing = true;
+        finishCleanup();
+    }
+
+    /** Cleanup when Minecraft replaced our screen externally; never touch the current screen. */
+    void cleanupReplaced() {
+        closing = true;
+        finishCleanup();
     }
 
     public void closeViewer(boolean screenRemoved) {
@@ -993,7 +1004,14 @@ public class ImmersiveScreenScreen extends Screen {
         if (screenRemoved && minecraft != null && minecraft.player != null) {
             minecraft.player.displayClientMessage(Component.translatable("message.videoplayer_immersiveviewing.screen_removed").withStyle(ChatFormatting.YELLOW), true);
         }
-        if (minecraft != null) minecraft.setScreen(null);
+        if (minecraft != null) {
+            try {
+                minecraft.setScreen(null);
+            } catch (IllegalStateException ignored) {
+                // Disconnection in progress: Minecraft forbids returning to the in-game GUI
+                // and will show its own disconnect screen.
+            }
+        }
     }
 
     /** Pause or resume only this client's decoder and resync progress from the global playback clock on resume. */
@@ -1275,6 +1293,8 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void finishCleanup() {
+        if (cleanupDone) return;
+        cleanupDone = true;
         restoreVanillaGui();
         observingHold = false;
         moveKeyUp = moveKeyDown = moveKeyLeft = moveKeyRight = false;
