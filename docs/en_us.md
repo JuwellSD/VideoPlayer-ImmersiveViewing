@@ -32,8 +32,8 @@ The mod is designed to elevate vanilla VideoPlayer screens into a fullscreen / V
   ```
 
 - **Properties**: Max stack size 1, no durability. Can be enchanted (any enchantment works and shows the glint, but has no gameplay effect).
-- **Wearing**: Can be worn in the Curios head slot or the vanilla helmet slot. Wearing it is decorative: other players can see the glasses on your head, but it does not start viewing.
-- **Using**: Hold it in either hand and right-click (sneaking does not trigger it; vanilla behavior is used instead).
+- **Wearing**: Can only be placed in the Curios head accessory slot. Wearing it is decorative: other players can see the glasses on your head, but it does not start viewing. If a server mechanism forces the glasses into the vanilla helmet slot, they still render normally in the vanilla helmet style, but players can no longer right-click to equip them into the helmet slot.
+- **Using**: Hold it in either hand and right-click (sneaking works too).
 
 ---
 
@@ -46,7 +46,6 @@ Right-click with the Immersive Viewing Glasses:
 | Looking at an interactable VideoPlayer screen | Opens the fullscreen viewer for that screen |
 | Looking elsewhere while inside a viewing area | Opens a screen picker for that area (shows playing/idle status). If the area has only one screen, it is selected automatically |
 | Looking elsewhere while outside any viewing area | Shows "You are not in a viewing area, cannot watch fullscreen" |
-| Sneaking | Does nothing; vanilla right-click behavior applies |
 
 After entering the viewer:
 
@@ -158,7 +157,9 @@ The vanilla chat box is covered by the fullscreen video, so Message Display lets
 - While watching, the glasses in your hand are hidden from other players, a glasses model appears on your head, and yellow text "Immersive Viewing..." appears above your name.
 - The state is synced only to players tracking you (no server-wide broadcast or chat announcement).
 - Everything is restored on normal or abnormal exit.
-- Wearing the glasses in the Curios head slot or helmet slot shows the head model but not the "Immersive Viewing..." text.
+- Wearing the glasses in the Curios head slot shows the head model but not the "Immersive Viewing..." text.
+- If a server mechanism forces the glasses into the helmet slot, they still render in the vanilla helmet style.
+- In VR, the head glasses model is not rendered on the local player's own view (other players still see it), preventing it from blocking the view.
 
 ---
 

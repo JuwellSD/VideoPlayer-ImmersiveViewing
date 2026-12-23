@@ -14,7 +14,6 @@ public final class ImmersiveViewingClient {
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (minecraft, parent) -> new ClientConfigScreen(parent));
         modBus.addListener(ClientEvents::onAddLayers);
-        modBus.addListener(ImmersiveViewingClient::registerClientPayloads);
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(ClientEvents::onRightClickBlock);
         bus.addListener(ClientEvents::onRightClickItem);
@@ -30,11 +29,4 @@ public final class ImmersiveViewingClient {
         bus.addListener(ClientEvents::onInteraction);
     }
 
-    private static void registerClientPayloads(net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
-        event.registrar("1").optional().playToClient(
-                com.juwelsd.vpimmersive.network.WatchStateSyncPayload.TYPE,
-                com.juwelsd.vpimmersive.network.WatchStateSyncPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> ClientState.setWatching(payload.playerId(), payload.watching()))
-        );
-    }
 }

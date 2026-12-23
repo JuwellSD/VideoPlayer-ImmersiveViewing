@@ -1692,19 +1692,35 @@ public class ImmersiveScreenScreen extends Screen {
         int color = 0xFF000000 | (br << 16) | (br << 8) | br;
         ScreenRenderer.drawGuiTexturedQuad(g, tex, drawX, drawY, drawX + drawW, drawY + drawH, u1, u2, 0f, 1f, color);
         try {
-            // Danmaku uses the whole window as its canvas so the scroll path follows the player's
-            // window/screen width instead of being clipped to a portrait/letterboxed video.
-            drawDanmakuFullscreen(g, w, h);
-            // Keep one subtitle render: anchored to the bottom of the PC window (not the video
-            // rectangle, so letterboxed videos don't get subtitles over the picture), keeping the
-            // original subtitle scale/wrap and bottom gap. It jumps up with the bottom UI and
-            // smoothly slides back down after the bottom UI has completely disappeared.
-            int subY = h - drawH;
-            float shift = subtitleLift * Math.min(BOTTOM_BAR_H, h);
-            g.pose().pushPose();
-            if (shift > 0f) g.pose().translate(0f, -shift, 0f);
-            ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, subY, drawW, drawH);
-            g.pose().popPose();
+            // Danmaku + CC subtitles are drawn in an isolated offscreen layer and composited as an
+            // immediate GL quad before any viewer UI. GUI-batching mods (Modern UI's text engine /
+            // ImmediatelyFast HUD batching) can defer/group drawString batches after fills, which
+            // made danmaku float above the toolbars; keeping them out of the main GUI text batch
+            // guarantees they stay below every viewer UI element regardless of the modpack.
+            boolean hasDanmaku = ClientDanmakuController.isEnabledOn(target)
+                    && target.surface != ScreenSurface.SPHERE_360;
+            boolean hasSubtitle = ccSubtitleActive();
+            if (hasDanmaku || hasSubtitle) {
+                final int subY = h - drawH;
+                final float shift = subtitleLift * Math.min(BOTTOM_BAR_H, h);
+                compositeOffscreen(g, cg -> {
+                    try {
+                        // Danmaku uses the whole window as its canvas so the scroll path follows
+                        // the player's window/screen width instead of being clipped to a portrait/
+                        // letterboxed video.
+                        drawDanmakuFullscreen(cg, w, h);
+                        // Keep one subtitle render: anchored to the bottom of the PC window (not the
+                        // video rectangle, so letterboxed videos don't get subtitles over the
+                        // picture), keeping the original subtitle scale/wrap and bottom gap. It jumps
+                        // up with the bottom UI and smoothly slides back down after it disappears.
+                        cg.pose().pushPose();
+                        if (shift > 0f) cg.pose().translate(0f, -shift, 0f);
+                        ClientDanmakuRenderer.drawSubtitlePreview(cg, target, drawX, subY, drawW, drawH);
+                        cg.pose().popPose();
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -2125,6 +2141,9 @@ public class ImmersiveScreenScreen extends Screen {
             } else if (id.equals("quality")) {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint1"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint2"), ChatFormatting.WHITE);
+            } else if (id.equals("cc")) {
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.cc.hint1"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.cc.hint2"), ChatFormatting.WHITE);
             } else if (id.equals("video_type")) {
                 addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.video_type.hint"), ChatFormatting.WHITE);
             } else if (id.equals("vr_settings")) {
@@ -2282,7 +2301,15 @@ public class ImmersiveScreenScreen extends Screen {
                 } else {
                     list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.off"), !sub.hasSelectedTrack(), false));
                     if (sub.options().isEmpty()) {
-                        list.add(new MenuItem(Component.translatable(sub.catalogLoaded() ? "gui.videoplayer_immersiveviewing.no_subtitle" : "gui.videoplayer_immersiveviewing.subtitle_loading"), false, true));
+                        String emptyKey;
+                        if (!sub.catalogLoaded()) {
+                            emptyKey = "gui.videoplayer_immersiveviewing.subtitle_loading";
+                        } else if (isSubtitleLoginMissing(playback)) {
+                            emptyKey = "gui.videoplayer_immersiveviewing.subtitle_login_maybe";
+                        } else {
+                            emptyKey = "gui.videoplayer_immersiveviewing.no_subtitle";
+                        }
+                        list.add(new MenuItem(Component.translatable(emptyKey), false, true));
                     }
                     for (ClientSubtitleController.Option o : sub.options()) {
                         String lbl = o.label() != null && !o.label().isBlank() ? o.label() : (o.language() == null || o.language().isBlank() ? "CC" : o.language());
@@ -3432,6 +3459,28 @@ public class ImmersiveScreenScreen extends Screen {
 
     private boolean canScreen(VideoPermissionAction action) {
         return target == null || ClientPermissionCache.allowedOrUnknown(action, target);
+    }
+
+    /** True when the current video is from a platform whose CC subtitles may need a platform login. */
+    private static boolean isSubtitleLoginMissing(ClientVideoScreen s) {
+        if (s == null || !isBili(s)) return false;
+        try {
+            Class<?> cookie = Class.forName("com.github.squi2rel.vp.danmaku.BiliCookie");
+            Object header = cookie.getMethod("header").invoke(null);
+            if (!(header instanceof String str) || str.isBlank()) return true;
+            // Anonymous buvid cookies may exist without a login; only a non-empty SESSDATA
+            // means the Bilibili account is actually signed in.
+            for (String part : str.split(";")) {
+                int eq = part.indexOf('=');
+                if (eq > 0 && "SESSDATA".equals(part.substring(0, eq).trim())
+                        && !part.substring(eq + 1).trim().isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isBili(ClientVideoScreen s) {

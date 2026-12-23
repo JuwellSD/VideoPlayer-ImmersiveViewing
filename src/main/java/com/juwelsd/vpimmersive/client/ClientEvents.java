@@ -180,7 +180,6 @@ public final class ClientEvents {
         if (!(player instanceof LocalPlayer local) || !local.level().isClientSide) return false;
         ItemStack stack = local.getItemInHand(hand);
         if (!stack.is(ModItems.IMMERSIVE_GLASSES.get())) return false;
-        if (local.isShiftKeyDown()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null) return false;
 

@@ -11,6 +11,9 @@ description='''
 Immersive Viewing addon for VideoPlayer: watch a VideoPlayer screen fullscreen with the Immersive Viewing glasses.
 '''
 
+[[mixins]]
+config="videoplayer_immersiveviewing.mixins.json"
+
 [[dependencies.videoplayer_immersiveviewing]]
 modId="neoforge"
 type="required"

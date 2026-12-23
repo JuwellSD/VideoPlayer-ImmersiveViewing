@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.juwelsd.vpimmersive.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "ImmersiveMCServerMixin"
+  ],
+  "client": [
+    "ImmersiveMCClientMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

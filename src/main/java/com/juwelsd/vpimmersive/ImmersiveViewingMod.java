@@ -2,6 +2,7 @@ package com.juwelsd.vpimmersive;
 
 import com.juwelsd.vpimmersive.item.ModItems;
 import com.juwelsd.vpimmersive.network.WatchStatePayload;
+import com.juwelsd.vpimmersive.network.WatchStateSyncPayload;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -28,7 +29,21 @@ public final class ImmersiveViewingMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        WatchStatePayload.register(event.registrar("1").optional());
+        var registrar = event.registrar("1").optional();
+        WatchStatePayload.register(registrar);
+        // Must be registered on both physical sides: a dedicated server has no
+        // ImmersiveViewingClient class, so registering this S2C payload only client-side made
+        // every broadcast fail with "Payload ... may not be sent to the client!".
+        registrar.playToClient(WatchStateSyncPayload.TYPE, WatchStateSyncPayload.STREAM_CODEC, (payload, context) ->
+                context.enqueueWork(() -> {
+                    if (net.neoforged.fml.loading.FMLEnvironment.dist != net.neoforged.api.distmarker.Dist.CLIENT) return;
+                    try {
+                        Class.forName("com.juwelsd.vpimmersive.client.ClientSyncHandler")
+                                .getMethod("handle", java.util.UUID.class, boolean.class)
+                                .invoke(null, payload.playerId(), payload.watching());
+                    } catch (Throwable ignored) {
+                    }
+                }));
     }
 
     private static void buildCreativeTab(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) {

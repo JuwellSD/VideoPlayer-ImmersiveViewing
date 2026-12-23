@@ -27,9 +27,13 @@ public class HeadGlassesLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
     @Override
     public void render(PoseStack pose, MultiBufferSource buffer, int packedLight, AbstractClientPlayer player,
                        float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+        Minecraft mc = Minecraft.getInstance();
+        // VR renders the local player's own body close to the camera; never draw our synthetic /
+        // Curios head glasses on the local player there (helmet-slot glasses are still drawn by
+        // vanilla CustomHeadLayer and are untouched).
+        if (VrBridge.isVrActive() && player == mc.player) return;
         ItemStack glasses = glassesOn(player);
         if (glasses.isEmpty()) return;
-        Minecraft mc = Minecraft.getInstance();
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
         // Match vanilla CustomHeadLayer's head-item placement so the model's display.head transform

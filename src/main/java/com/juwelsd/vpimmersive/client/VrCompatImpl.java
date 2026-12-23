@@ -20,6 +20,8 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import net.minecraft.client.KeyMapping;
 import org.lwjgl.opengl.GL11C;
+import org.vivecraft.api.client.InteractModule;
+import org.vivecraft.api.client.Tracker;
 import org.vivecraft.api.client.VRClientAPI;
 import org.vivecraft.api.client.data.RenderPass;
 import org.vivecraft.client.VivecraftVRMod;
@@ -28,6 +30,7 @@ import org.vivecraft.client_vr.VRData;
 import org.vivecraft.client_vr.VRState;
 import org.vivecraft.client_vr.gameplay.VRPlayer;
 import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
+import org.vivecraft.client_vr.gameplay.trackers.InteractTracker;
 import org.vivecraft.client_vr.provider.ControllerType;
 import org.vivecraft.client_vr.provider.MCVR;
 import org.vivecraft.client_vr.provider.openvr_lwjgl.VRInputAction;
@@ -35,6 +38,7 @@ import org.vivecraft.client_vr.provider.openvr_lwjgl.control.VRInputActionSet;
 import org.vivecraft.common.VRServerPerms;
 import org.vivecraft.common.utils.MathUtils;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -54,6 +58,9 @@ final class VrCompatImpl {
     private static boolean savedNoTeleport;
     private static boolean savedNoTeleportSet;
     private static final List<IngameActionState> savedIngameActionStates = new ArrayList<>();
+    /** Vivecraft gameplay trackers + built-in interact modules temporarily removed while the viewer is open. */
+    private static List<Tracker> savedTrackers;
+    private static List<InteractModule> savedInteractModules;
 
     private static final class IngameActionState {
         VRInputAction action;
@@ -111,6 +118,7 @@ final class VrCompatImpl {
             enableIngameActionData(ClientDataHolderVR.getInstance());
         } catch (Throwable ignored) {
         }
+        suspendGameplayTrackers();
         fixedPos = null;
         fixedRot = null;
         fixedInitialized = false;
@@ -152,6 +160,7 @@ final class VrCompatImpl {
             restoreIngameActionData(ClientDataHolderVR.getInstance());
         } catch (Throwable ignored) {
         }
+        resumeGameplayTrackers();
         try {
             saveFixedPoseForExit();
         } catch (Throwable ignored) {
@@ -184,6 +193,88 @@ final class VrCompatImpl {
             }
             enableIngameActionData(dh);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * While the immersive viewer owns the screen, suspend every Vivecraft gameplay tracker
+     * (built-in trackers plus API add-ons such as VR Throwing Extensions and VRC Radial Menu)
+     * by temporarily clearing Vivecraft's tracker list; we also call inactiveProcess() once so
+     * their per-frame state (open radial menus, caught items, etc.) resets. Vivecraft's raw
+     * controller poses and VRInputAction data are updated outside the tracker loop and stay
+     * available to our own drag / movement / resize code. Interact modules are suspended too
+     * because MCVR.processBindings() invokes them directly outside the tracker loop.
+     */
+    private static void suspendGameplayTrackers() {
+        try {
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh == null) return;
+            if (savedTrackers == null) {
+                List<Tracker> current = new ArrayList<>(dh.getTrackers());
+                if (MC.player != null) {
+                    for (Tracker t : current) {
+                        try {
+                            t.inactiveProcess(MC.player);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                savedTrackers = current;
+                Field f = ClientDataHolderVR.class.getDeclaredField("trackers");
+                f.setAccessible(true);
+                Object raw = f.get(dh);
+                if (raw instanceof List<?> list) {
+                    @SuppressWarnings("unchecked")
+                    List<Tracker> backing = (List<Tracker>) list;
+                    backing.clear();
+                }
+            }
+            if (savedInteractModules == null && dh.interactTracker != null) {
+                Field f = InteractTracker.class.getDeclaredField("modules");
+                f.setAccessible(true);
+                Object raw = f.get(dh.interactTracker);
+                if (raw instanceof List<?> list) {
+                    @SuppressWarnings("unchecked")
+                    List<InteractModule> mods = (List<InteractModule>) list;
+                    savedInteractModules = new ArrayList<>(mods);
+                    mods.clear();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void resumeGameplayTrackers() {
+        try {
+            ClientDataHolderVR dh = ClientDataHolderVR.getInstance();
+            if (dh != null && savedTrackers != null) {
+                Field f = ClientDataHolderVR.class.getDeclaredField("trackers");
+                f.setAccessible(true);
+                Object raw = f.get(dh);
+                if (raw instanceof List<?> list) {
+                    @SuppressWarnings("unchecked")
+                    List<Tracker> backing = (List<Tracker>) list;
+                    for (Tracker t : savedTrackers) {
+                        if (!backing.contains(t)) backing.add(t);
+                    }
+                }
+            }
+            if (dh != null && savedInteractModules != null && dh.interactTracker != null) {
+                Field f = InteractTracker.class.getDeclaredField("modules");
+                f.setAccessible(true);
+                Object raw = f.get(dh.interactTracker);
+                if (raw instanceof List<?> list) {
+                    @SuppressWarnings("unchecked")
+                    List<InteractModule> mods = (List<InteractModule>) list;
+                    for (InteractModule m : savedInteractModules) {
+                        if (!mods.contains(m)) mods.add(m);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            savedTrackers = null;
+            savedInteractModules = null;
         }
     }
 
