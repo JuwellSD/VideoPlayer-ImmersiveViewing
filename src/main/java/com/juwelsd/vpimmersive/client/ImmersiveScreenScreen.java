@@ -312,23 +312,23 @@ public class ImmersiveScreenScreen extends Screen {
 
     private static final String[] ICON_SEND = {
             "..................",
-            "..........##......",
-            ".........####.....",
-            "........######....",
+            "..................",
+            "..................",
+            "..................",
             ".......#######....",
-            "......########....",
-            ".....#########....",
-            "....##########....",
-            "...###########....",
-            "..############....",
-            ".#############....",
-            "..############....",
-            "...###########....",
-            "....##########....",
-            ".....#########....",
-            "......########....",
-            ".......#####......",
-            "........###.......",
+            ".......#.....#....",
+            "........#....#....",
+            ".........#...#....",
+            "........#.#..#....",
+            ".......#.#.#.#....",
+            "......#.#...##....",
+            ".....#.#..........",
+            "....###...........",
+            ".....#............",
+            "..................",
+            "..................",
+            "..................",
+            "..................",
     };
     private static final String[] ICON_PLAY = {
             "..................",
@@ -1826,7 +1826,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
         }
         if (chatHover && barTooltipsAllowed() && !chatDragActive) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T/Enter", false), ChatFormatting.YELLOW);
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T", false), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable(vrUiStyle()
                     ? "gui.videoplayer_immersiveviewing.chat.vr_drag_tip"
                     : "gui.videoplayer_immersiveviewing.chat.right_click_tip"), ChatFormatting.WHITE);
@@ -1860,8 +1860,8 @@ public class ImmersiveScreenScreen extends Screen {
             addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn2"), ChatFormatting.RED);
         }
 
-        // right: temporary observe (desktop only; debug mode shows it in VR too)
-        if (!VrBridge.isVrActive() || ClientConfig.get().debug) {
+        // right: temporary observe (desktop only; hidden in VR and VR-style debug UI)
+        if (!vrUiStyle()) {
             int ox = observeButtonX(), oy = 10;
             boolean obsHover = isInside(mouseX, mouseY, ox, oy, BTN, BTN);
             drawButtonBox(g, ox, oy, BTN, obsHover, NODE_BODY);
@@ -1882,7 +1882,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Shortcut badges are drawn after every top-bar button so they stay in the toolbar
         // layer and are never cut by a later-drawn button.
-        if (!VrBridge.isVrActive()) {
+        if (!vrUiStyle()) {
             drawShortcutBadge(g, lx, ly, "Q");
             drawShortcutBadge(g, chx, ly, "T/Enter", true);
             drawShortcutBadge(g, px, sy, "Space");
@@ -1941,7 +1941,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
-        if (barTooltipsAllowed() && !VrBridge.isVrActive() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
+        if (barTooltipsAllowed() && !vrUiStyle() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
             addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.progress.tooltip"), ChatFormatting.YELLOW);
         }
 
@@ -1963,7 +1963,7 @@ public class ImmersiveScreenScreen extends Screen {
             drawVrHideButton(g, width - BTN - 8, rowY, mouseX, mouseY);
         }
         // Shortcut badges: second pass after all icons so neighbouring icons never overdraw them.
-        if (!VrBridge.isVrActive()) {
+        if (!vrUiStyle()) {
             int bbx = 12 + SLIDER_VOL_W + 6 + SLIDER_BRI_W + 6;
             for (String id : activeIconIds()) {
                 String key = iconShortcutKey(id);
@@ -1994,7 +1994,7 @@ public class ImmersiveScreenScreen extends Screen {
     }
 
     private void drawShortcutBadge(GuiGraphics g, int buttonX, int buttonY, String key, boolean rightAlign) {
-        if (VrBridge.isVrActive() || key == null || key.isEmpty()) return;
+        if (vrUiStyle() || key == null || key.isEmpty()) return;
         int tw = font.width(key);
         int bw = tw + 4;
         int bh = 9;
@@ -2090,7 +2090,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, shortLabel(label) + " " + value, x + 4, y + 2, TEXT_DIM, true);
         if (hover && barTooltipsAllowed()) {
             Component tip = label.copy();
-            if (!VrBridge.isVrActive()) {
+            if (!vrUiStyle()) {
                 String lbl = label.getString();
                 if (lbl.equals(Component.translatable("gui.videoplayer_immersiveviewing.volume").getString())) {
                     tip = withShortcut(tip, "↑↓", false);
@@ -2112,7 +2112,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (hover && barTooltipsAllowed()) {
             Component tip = title.copy();
             String key = iconShortcutKey(id);
-            if (key != null && !VrBridge.isVrActive()) {
+            if (key != null && !vrUiStyle()) {
                 tip = withShortcut(tip, key, false);
             }
             if (lockAffected && globalLocked) {
@@ -2910,7 +2910,7 @@ public class ImmersiveScreenScreen extends Screen {
                 globalLocked = !globalLocked;
                 return true;
             }
-            if ((!VrBridge.isVrActive() || ClientConfig.get().debug)
+            if (!vrUiStyle()
                     && isInside((int) mx, (int) my, observeButtonX(), 10, BTN, BTN)) {
                 observingHold = true;
                 startObserveLook();
@@ -3518,7 +3518,7 @@ public class ImmersiveScreenScreen extends Screen {
     /** Normal single-line tooltip text is always drawn white. */
     /** Shortcut suffix shown in tooltip titles; empty in VR or when there is no shortcut. */
     private Component shortcutHint(String key, boolean hold) {
-        if (VrBridge.isVrActive()) return Component.empty();
+        if (vrUiStyle()) return Component.empty();
         String text;
         if (hold) {
             String holdKey = "Q".equals(key) ? "gui.videoplayer_immersiveviewing.shortcut.hold.q"
@@ -4127,8 +4127,9 @@ public class ImmersiveScreenScreen extends Screen {
 
     private static double chatEntryOpacity(ChatEntry e, long now) {
         long age = Math.max(0L, now - e.addedNanos);
-        double t = (1.0 - age / (double) CHAT_LIFETIME_NANOS) * 10.0;
+        double t = 1.0 - age / (double) CHAT_LIFETIME_NANOS;
         t = Math.max(0.0, Math.min(1.0, t));
+        t *= t;
         return t * t;
     }
 
@@ -4318,7 +4319,9 @@ public class ImmersiveScreenScreen extends Screen {
             int mode = cfg.chatDisplayMode;
             long now = System.nanoTime();
             List<ChatEntry> candidates = new ArrayList<>();
-            for (Object o : all) {
+            // Vanilla allMessages is newest-first; walk backwards so our list is oldest -> newest.
+            for (int idx = all.size() - 1; idx >= 0; idx--) {
+                Object o = all.get(idx);
                 if (!(o instanceof GuiMessage gm)) continue;
                 int age = ticks - gm.addedTime();
                 if (age < 0 || age >= 200) continue;
@@ -4336,7 +4339,24 @@ public class ImmersiveScreenScreen extends Screen {
 
     private static boolean isImportedSystemMessage(GuiMessage gm) {
         if (gm.signature() != null) return false;
-        return !hasChatStyle(gm.content());
+        Component content = gm.content();
+        if (hasChatStyle(content)) return false;
+        if (hasChatTranslation(content)) return false;
+        return true;
+    }
+
+    private static boolean hasChatTranslation(Component c) {
+        if (c == null) return false;
+        if (c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc) {
+            String key = tc.getKey();
+            if (key != null && (key.startsWith("chat.type.") || key.startsWith("commands.message.display."))) {
+                return true;
+            }
+        }
+        for (Component sibling : c.getSiblings()) {
+            if (hasChatTranslation(sibling)) return true;
+        }
+        return false;
     }
 
     private static boolean hasChatStyle(Component c) {

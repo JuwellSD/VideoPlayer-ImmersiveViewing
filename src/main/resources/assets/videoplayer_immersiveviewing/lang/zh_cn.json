@@ -155,7 +155,7 @@
   "gui.videoplayer_immersiveviewing.chat.title": "消息管理",
   "gui.videoplayer_immersiveviewing.chat.panel_title": "聊天栏展示",
   "gui.videoplayer_immersiveviewing.chat.input_hint": "输入消息或指令，按Enter发送…",
-  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "右键发送消息",
+  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "右键（或按下Enter）发送消息",
   "gui.videoplayer_immersiveviewing.chat.vr_drag_tip": "按住图标后向左滑动发送消息",
   "gui.videoplayer_immersiveviewing.chat.type": "展示类型",
   "gui.videoplayer_immersiveviewing.chat.type.none": "不展示消息",

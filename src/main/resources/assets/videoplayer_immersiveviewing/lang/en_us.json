@@ -155,7 +155,7 @@
   "gui.videoplayer_immersiveviewing.chat.title": "Message Display",
   "gui.videoplayer_immersiveviewing.chat.panel_title": "Chat Box Display",
   "gui.videoplayer_immersiveviewing.chat.input_hint": "Type a message or command, press Enter to send…",
-  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "Right-click to send a message",
+  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "Right-click (or press Enter) to send a message",
   "gui.videoplayer_immersiveviewing.chat.vr_drag_tip": "Hold the icon and slide left to send a message",
   "gui.videoplayer_immersiveviewing.chat.type": "Display Type",
   "gui.videoplayer_immersiveviewing.chat.type.none": "Don't show messages",

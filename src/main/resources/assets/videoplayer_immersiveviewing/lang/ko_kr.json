@@ -155,7 +155,7 @@
   "gui.videoplayer_immersiveviewing.chat.title": "메시지 관리",
   "gui.videoplayer_immersiveviewing.chat.panel_title": "채팅창 표시",
   "gui.videoplayer_immersiveviewing.chat.input_hint": "메시지나 명령어를 입력하고 Enter로 전송…",
-  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "우클릭으로 전송",
+  "gui.videoplayer_immersiveviewing.chat.right_click_tip": "우클릭(또는 Enter)으로 전송",
   "gui.videoplayer_immersiveviewing.chat.vr_drag_tip": "아이콘을 누른 채 왼쪽으로 밀어 전송",
   "gui.videoplayer_immersiveviewing.chat.type": "표시 유형",
   "gui.videoplayer_immersiveviewing.chat.type.none": "메시지 표시 안 함",
