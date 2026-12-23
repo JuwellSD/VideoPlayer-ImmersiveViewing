@@ -28,6 +28,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -36,6 +37,7 @@ import org.joml.Matrix4f;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -308,6 +310,26 @@ public class ImmersiveScreenScreen extends Screen {
             ".................."
     };
 
+    private static final String[] ICON_SEND = {
+            "..................",
+            "..........##......",
+            ".........####.....",
+            "........######....",
+            ".......#######....",
+            "......########....",
+            ".....#########....",
+            "....##########....",
+            "...###########....",
+            "..############....",
+            ".#############....",
+            "..############....",
+            "...###########....",
+            "....##########....",
+            ".....#########....",
+            "......########....",
+            ".......#####......",
+            "........###.......",
+    };
     private static final String[] ICON_PLAY = {
             "..................",
             "..................",
@@ -449,6 +471,18 @@ public class ImmersiveScreenScreen extends Screen {
     private int qualityKeySel = -1;
     private boolean chatKeyMode = false;
     private boolean qualityKeyMode = false;
+    // chat input modal / quick input modal
+    private boolean chatQuickOpen = false;
+    private int quickW, quickH, quickX, quickY;
+    private EditBox chatInput;
+    private EditBox quickChatInput;
+    private boolean chatInputAdded = false;
+    private boolean quickChatInputAdded = false;
+    private boolean vanillaChatTakenOver = false;
+    // VR chat-button left-swipe gesture
+    private boolean chatDragActive = false;
+    private double chatDragStartX = 0;
+    private float chatDragOffset = 0f;
     private static TextureTarget chatTarget;
     private static TextureTarget vrSubtitleTarget;
     private boolean vrSubtitleValid = false;
@@ -524,6 +558,8 @@ public class ImmersiveScreenScreen extends Screen {
         globalLocked = true;
         cleanupDone = false;
         subtitleLift = 0f;
+        chatDragActive = false;
+        chatDragOffset = 0f;
         openMenu = null;
         danmakuPanelOpen = false;
         queueOpen = false;
@@ -533,6 +569,7 @@ public class ImmersiveScreenScreen extends Screen {
         toolbarEntryUntil = lastMouseMoveNanos + 2_000_000_000L;
         PacketDistributor.sendToServer(new WatchStatePayload(true));
         if (audioExclusive) AudioExclusive.apply(target);
+        takeoverVanillaChat();
     }
 
     @Override
@@ -571,7 +608,7 @@ public class ImmersiveScreenScreen extends Screen {
 
     /** True while some modal window owns the input. */
     boolean anyModalOpen() {
-        return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen || qualityPanelOpen;
+        return danmakuPanelOpen || vrSettingsOpen || queueOpen || chatPanelOpen || qualityPanelOpen || chatQuickOpen;
     }
 
     private boolean popupKeyboardActive() {
@@ -605,6 +642,7 @@ public class ImmersiveScreenScreen extends Screen {
                 queueInput.setFocused(false);
                 return true;
             }
+            if (chatQuickOpen) { chatQuickOpen = false; return true; }
             if (danmakuPanelOpen) { danmakuPanelOpen = false; return true; }
             if (vrSettingsOpen) { vrSettingsOpen = false; return true; }
             if (chatPanelOpen) { chatPanelOpen = false; return true; }
@@ -618,6 +656,22 @@ public class ImmersiveScreenScreen extends Screen {
         if (queueOpen && queueInput != null && queueInput.isFocused()) {
             if (queueInput.keyPressed(keyCode, scanCode, modifiers)) return true;
             return true; // input focused: swallow shortcut keys
+        }
+        if (chatQuickOpen && quickChatInput != null && quickChatInput.isFocused()) {
+            if (keyCode == 257 || keyCode == 335) {
+                if (!isKeyRepeat(keyCode)) sendChatInput(quickChatInput, true);
+                return true;
+            }
+            if (quickChatInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+            return true;
+        }
+        if (chatPanelOpen && chatInput != null && chatInput.isFocused()) {
+            if (keyCode == 257 || keyCode == 335) {
+                if (!isKeyRepeat(keyCode)) sendChatInput(chatInput, false);
+                return true;
+            }
+            if (chatInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+            return true;
         }
         // 2. Popup keyboard navigation
         if (openMenu != null && !danmakuPanelOpen && !vrSettingsOpen && !queueOpen) {
@@ -655,6 +709,11 @@ public class ImmersiveScreenScreen extends Screen {
         // 5b. Confirm the pending keyboard seek immediately with Enter.
         if ((keyCode == 257 || keyCode == 335) && pendingSeekTargetMs >= 0) {
             confirmPendingSeek();
+            return true;
+        }
+        // 5c. Enter outside any modal/popup opens the quick message input modal.
+        if ((keyCode == 257 || keyCode == 335) && !isKeyRepeat(keyCode)) {
+            openChatQuickInput();
             return true;
         }
 
@@ -818,6 +877,10 @@ public class ImmersiveScreenScreen extends Screen {
         danmakuPanelOpen = false;
         vrSettingsOpen = false;
         if (queueOpen) closeQueueWindow();
+        chatQuickOpen = false;
+        ensureChatInputs();
+        chatInput.setValue("");
+        chatInput.setFocused(false);
         chatPanelOpen = true;
         chatKeyMode = viaKeyboard;
         chatKeySel = viaKeyboard ? Mth.clamp(ClientConfig.get().chatDisplayMode, 0, 3) : -1;
@@ -970,6 +1033,12 @@ public class ImmersiveScreenScreen extends Screen {
     public boolean charTyped(char codePoint, int modifiers) {
         if (queueOpen && queueInput != null && queueInput.isFocused()) {
             if (queueInput.charTyped(codePoint, modifiers)) return true;
+        }
+        if (chatQuickOpen && quickChatInput != null && quickChatInput.isFocused()) {
+            if (quickChatInput.charTyped(codePoint, modifiers)) return true;
+        }
+        if (chatPanelOpen && chatInput != null && chatInput.isFocused()) {
+            if (chatInput.charTyped(codePoint, modifiers)) return true;
         }
         return super.charTyped(codePoint, modifiers);
     }
@@ -1296,6 +1365,10 @@ public class ImmersiveScreenScreen extends Screen {
         if (cleanupDone) return;
         cleanupDone = true;
         restoreVanillaGui();
+        chatQuickOpen = false;
+        chatPanelOpen = false;
+        chatDragActive = false;
+        chatDragOffset = 0f;
         observingHold = false;
         moveKeyUp = moveKeyDown = moveKeyLeft = moveKeyRight = false;
         VrBridge.exit();
@@ -1431,6 +1504,7 @@ public class ImmersiveScreenScreen extends Screen {
             AudioExclusive.apply(target);
         }
         applySubtitlePreference();
+        syncChatWidgets();
         // Detect a VR -> desktop hot switch and close VR-only floating windows that would
         // otherwise linger (and be unusable) in desktop mode.
         boolean vrNow = VrBridge.isVrActive();
@@ -1496,7 +1570,7 @@ public class ImmersiveScreenScreen extends Screen {
             toolbarEntryUntil = 0L;
         }
         boolean entryShow = now < toolbarEntryUntil;
-        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen || qualityPanelOpen;
+        boolean modalOpen = danmakuPanelOpen || queueOpen || vrSettingsOpen || chatPanelOpen || qualityPanelOpen || chatQuickOpen;
         boolean seekHold = pendingSeekTargetMs >= 0;
         // Lock hold uses its own standalone overlay (lock button + ring), not the whole toolbar.
         if (lockHoldActive && globalLocked && now - lockHoldStartNanos >= 2_000_000_000L) {
@@ -1561,7 +1635,14 @@ public class ImmersiveScreenScreen extends Screen {
             renderQueueWidgets(cg, uiMouseX, uiMouseY, uiPartial);
         });
         if (vrSettingsOpen) compositeOffscreen(g, cg -> drawVrSettingsPanel(cg, uiMouseX, uiMouseY));
-        if (chatPanelOpen) compositeOffscreen(g, cg -> drawChatPanel(cg, uiMouseX, uiMouseY));
+        if (chatPanelOpen) compositeOffscreen(g, cg -> {
+            drawChatPanel(cg, uiMouseX, uiMouseY);
+            renderChatWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+        });
+        if (chatQuickOpen) compositeOffscreen(g, cg -> {
+            drawChatQuickModal(cg, uiMouseX, uiMouseY);
+            renderChatWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+        });
         if (qualityPanelOpen) compositeOffscreen(g, cg -> drawQualityPanel(cg, uiMouseX, uiMouseY));
 
         // ---- observe mini window (hover)
@@ -1722,13 +1803,33 @@ public class ImmersiveScreenScreen extends Screen {
         }
 
         // left of the screen switcher: chat display settings (symmetric with pause on the right)
-        int chx = chatButtonX();
+        int chx = chatButtonVisualX();
         boolean chatHover = isInside(mouseX, mouseY, chx, ly, BTN, BTN);
-        boolean chatSelected = chatPanelOpen;
-        drawButtonBox(g, chx, ly, BTN, chatHover || chatSelected, chatSelected ? SELECTED_BG : NODE_BODY);
-        drawIconChat(g, chx, ly, (chatHover || chatSelected) ? ACCENT : TEXT);
-        if (chatHover && barTooltipsAllowed()) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T", false), ChatFormatting.YELLOW);
+        boolean chatSelected = chatPanelOpen || chatQuickOpen;
+        boolean chatGreen = chatDragActive && maxChatDrag() > 0f && chatDragOffset > maxChatDrag() * 0.5f;
+        int chatFill = chatGreen ? 0xFF1E3A2C : (chatDragActive ? 0xFF3A3320 : (chatSelected ? SELECTED_BG : NODE_BODY));
+        drawButtonBox(g, chx, ly, BTN, chatHover || chatSelected || chatDragActive, chatFill);
+        if (chatGreen) g.renderOutline(chx, ly, BTN, BTN, 0xFF7CFF8A);
+        else if (chatDragActive) g.renderOutline(chx, ly, BTN, BTN, ACCENT);
+        int chatIconColor = chatGreen ? 0xFF7CFF8A : ((chatHover || chatSelected || chatDragActive) ? ACCENT : TEXT);
+        drawIconChat(g, chx, ly, chatIconColor);
+        if (vrUiStyle()) {
+            int ax = chx - 14;
+            if (ax > lockButtonX() + BTN + 2) {
+                int arrowColor = chatDragActive ? (chatGreen ? 0xCC7CFF8A : 0xCCFFCC55) : 0x66FFCC55;
+                int ay = ly + 9;
+                g.fill(ax + 3, ay - 1, ax + 10, ay + 1, arrowColor);
+                for (int dy = -3; dy <= 3; dy++) {
+                    int span = 3 - Math.abs(dy);
+                    g.fill(ax + 3 - span, ay + dy, ax + 4, ay + dy + 1, arrowColor);
+                }
+            }
+        }
+        if (chatHover && barTooltipsAllowed() && !chatDragActive) {
+            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T/Enter", false), ChatFormatting.YELLOW);
+            addTooltipLine(Component.translatable(vrUiStyle()
+                    ? "gui.videoplayer_immersiveviewing.chat.vr_drag_tip"
+                    : "gui.videoplayer_immersiveviewing.chat.right_click_tip"), ChatFormatting.WHITE);
         }
 
         // center: screen switcher
@@ -1783,7 +1884,7 @@ public class ImmersiveScreenScreen extends Screen {
         // layer and are never cut by a later-drawn button.
         if (!VrBridge.isVrActive()) {
             drawShortcutBadge(g, lx, ly, "Q");
-            drawShortcutBadge(g, chx, ly, "T");
+            drawShortcutBadge(g, chx, ly, "T/Enter", true);
             drawShortcutBadge(g, px, sy, "Space");
             if (!observeKeyConflict()) {
                 drawShortcutBadge(g, observeButtonX(), 10, "E");
@@ -1889,6 +1990,10 @@ public class ImmersiveScreenScreen extends Screen {
      * no shadow), clamped so it always remains inside the screen.
      */
     private void drawShortcutBadge(GuiGraphics g, int buttonX, int buttonY, String key) {
+        drawShortcutBadge(g, buttonX, buttonY, key, false);
+    }
+
+    private void drawShortcutBadge(GuiGraphics g, int buttonX, int buttonY, String key, boolean rightAlign) {
         if (VrBridge.isVrActive() || key == null || key.isEmpty()) return;
         int tw = font.width(key);
         int bw = tw + 4;
@@ -1896,6 +2001,7 @@ public class ImmersiveScreenScreen extends Screen {
         // Center the badge exactly on the button's bottom-right corner so only its top-left
         // quarter overlaps the icon and the rest sticks out beyond the button.
         int bbx = Math.round(buttonX + BTN - bw / 2f);
+        if (rightAlign) bbx = buttonX + BTN + 1 - bw;
         bbx = Math.max(2, Math.min(bbx, width - bw - 2));
         int bby = Math.max(2, Math.min(buttonY + BTN - bh / 2, height - bh - 2));
         // 35% opacity background (alpha 0x59), 60% opacity black text (alpha 0x99).
@@ -2762,9 +2868,20 @@ public class ImmersiveScreenScreen extends Screen {
         }
         if (observingHold) return true;
         if (armUiHidden) return handleArmHiddenClick(mx, my, button);
+        if (button == 1) {
+            if (!VrBridge.isVrActive() && !anyModalOpen() && openMenu == null && my <= TOP_BAR_H
+                    && isInside((int) mx, (int) my, chatButtonVisualX(), 10, BTN, BTN)) {
+                openChatQuickInput();
+                return true;
+            }
+            return super.mouseClicked(mx, my, button);
+        }
         if (button != 0) return super.mouseClicked(mx, my, button);
 
         // modal windows first
+        if (chatQuickOpen) {
+            return handleChatQuickClick(mx, my, button);
+        }
         if (danmakuPanelOpen) {
             return handleDanmakuPanelClick(mx, my, button);
         }
@@ -2799,7 +2916,13 @@ public class ImmersiveScreenScreen extends Screen {
                 startObserveLook();
                 return true;
             }
-            if (isInside((int) mx, (int) my, chatButtonX(), 10, BTN, BTN)) {
+            if (isInside((int) mx, (int) my, chatButtonVisualX(), 10, BTN, BTN)) {
+                if (vrUiStyle()) {
+                    chatDragActive = true;
+                    chatDragStartX = mx;
+                    chatDragOffset = 0f;
+                    return true;
+                }
                 toggleChatPanel(false);
                 return true;
             }
@@ -2883,6 +3006,18 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (observingHold || armUiHidden) return true;
+        if (chatDragActive) {
+            chatDragOffset = Mth.clamp((float) (chatDragStartX - mx), 0f, maxChatDrag());
+            return true;
+        }
+        if (chatQuickOpen && quickChatInput != null && quickChatInput.isFocused()) {
+            quickChatInput.mouseDragged(mx, my, button, dx, dy);
+            return true;
+        }
+        if (chatPanelOpen && chatInput != null && chatInput.isFocused()) {
+            chatInput.mouseDragged(mx, my, button, dx, dy);
+            return true;
+        }
         if (danmakuPanelOpen && !dmSliderDrag.isEmpty()) {
             computeDanmakuPanel();
             int innerX = dmX + 12, innerW = dmW - 24;
@@ -2914,6 +3049,15 @@ public class ImmersiveScreenScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (armUiHidden) return true;
+        if (chatDragActive) {
+            float max = maxChatDrag();
+            boolean quick = max > 0f && chatDragOffset > max * 0.5f;
+            chatDragActive = false;
+            chatDragOffset = 0f;
+            if (quick) openChatQuickInput();
+            else toggleChatPanel(false);
+            return true;
+        }
         if (observingHold) {
             if (button == 0 && observeByMouse) endObserveLook();
             return true;
@@ -3955,7 +4099,14 @@ public class ImmersiveScreenScreen extends Screen {
             final float uiPartial = partialTick;
             if (danmakuPanelOpen) compositeOffscreen(g, cg -> drawDanmakuPanel(cg, uiMouseX, uiMouseY));
             if (vrSettingsOpen) compositeOffscreen(g, cg -> drawVrSettingsPanel(cg, uiMouseX, uiMouseY));
-            if (chatPanelOpen) compositeOffscreen(g, cg -> drawChatPanel(cg, uiMouseX, uiMouseY));
+            if (chatPanelOpen) compositeOffscreen(g, cg -> {
+                drawChatPanel(cg, uiMouseX, uiMouseY);
+                renderChatWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+            });
+            if (chatQuickOpen) compositeOffscreen(g, cg -> {
+                drawChatQuickModal(cg, uiMouseX, uiMouseY);
+                renderChatWidgets(cg, uiMouseX, uiMouseY, uiPartial);
+            });
             if (qualityPanelOpen) compositeOffscreen(g, cg -> drawQualityPanel(cg, uiMouseX, uiMouseY));
             if (queueOpen) compositeOffscreen(g, cg -> {
                 drawQueueWindow(cg, uiMouseX, uiMouseY);
@@ -4149,29 +4300,238 @@ public class ImmersiveScreenScreen extends Screen {
         }
     }
 
+    // ================================================================ chat input / quick input / takeover
+
+    private void takeoverVanillaChat() {
+        if (vanillaChatTakenOver) return;
+        vanillaChatTakenOver = true;
+        try {
+            if (minecraft == null || minecraft.gui == null || minecraft.player == null) return;
+            Object chat = minecraft.gui.getChat();
+            java.lang.reflect.Field f = chat.getClass().getDeclaredField("allMessages");
+            f.setAccessible(true);
+            Object raw = f.get(chat);
+            if (!(raw instanceof List<?> all) || all.isEmpty()) return;
+            int ticks = minecraft.gui.getGuiTicks();
+            ClientConfig cfg = ClientConfig.get();
+            int limit = cfg.chatLatestOnly ? Mth.clamp(cfg.chatLatestCount, 1, 7) : 10;
+            int mode = cfg.chatDisplayMode;
+            long now = System.nanoTime();
+            List<ChatEntry> candidates = new ArrayList<>();
+            for (Object o : all) {
+                if (!(o instanceof GuiMessage gm)) continue;
+                int age = ticks - gm.addedTime();
+                if (age < 0 || age >= 200) continue;
+                boolean system = isImportedSystemMessage(gm);
+                if (mode == 1 && system) continue;
+                if (mode == 2 && !system) continue;
+                candidates.add(new ChatEntry(gm.content().copy(), system, now - age * 50_000_000L));
+            }
+            int start = Math.max(0, candidates.size() - limit);
+            for (int i = start; i < candidates.size(); i++) chatEntries.add(candidates.get(i));
+            while (chatEntries.size() > CHAT_MAX_ENTRIES) chatEntries.remove(0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isImportedSystemMessage(GuiMessage gm) {
+        if (gm.signature() != null) return false;
+        return !hasChatStyle(gm.content());
+    }
+
+    private static boolean hasChatStyle(Component c) {
+        if (c == null) return false;
+        Style st = c.getStyle();
+        if (st.getClickEvent() != null || st.getHoverEvent() != null) return true;
+        for (Component sibling : c.getSiblings()) {
+            if (hasChatStyle(sibling)) return true;
+        }
+        return false;
+    }
+
+    private void ensureChatInputs() {
+        if (chatInput == null) {
+            chatInput = new EditBox(font, 0, 0, 100, 18, Component.empty());
+            chatInput.setMaxLength(256);
+            chatInput.setBordered(false);
+        }
+        if (quickChatInput == null) {
+            quickChatInput = new EditBox(font, 0, 0, 100, 18, Component.empty());
+            quickChatInput.setMaxLength(256);
+            quickChatInput.setBordered(false);
+        }
+    }
+
+    /** Attaches/detaches the EditBox widgets so only the currently open modal owns one. */
+    private void syncChatWidgets() {
+        if (chatPanelOpen && !chatInputAdded) {
+            ensureChatInputs();
+            addRenderableWidget(chatInput);
+            chatInputAdded = true;
+            chatInput.setFocused(false);
+        } else if (!chatPanelOpen && chatInputAdded) {
+            removeWidget(chatInput);
+            chatInput.setFocused(false);
+            chatInputAdded = false;
+        }
+        if (chatQuickOpen && !quickChatInputAdded) {
+            ensureChatInputs();
+            addRenderableWidget(quickChatInput);
+            quickChatInputAdded = true;
+            quickChatInput.setFocused(true);
+        } else if (!chatQuickOpen && quickChatInputAdded) {
+            removeWidget(quickChatInput);
+            quickChatInput.setFocused(false);
+            quickChatInputAdded = false;
+        }
+        if (chatPanelOpen && chatInput != null && chatInput.isFocused() && anyModalAboveChat()) {
+            chatInput.setFocused(false);
+        }
+    }
+
+    private boolean anyModalAboveChat() {
+        return danmakuPanelOpen || vrSettingsOpen || queueOpen || qualityPanelOpen || chatQuickOpen;
+    }
+
+    private boolean sendChatInput(EditBox box, boolean closeAfter) {
+        if (box == null) return false;
+        String raw = box.getValue() == null ? "" : box.getValue();
+        if (raw.isBlank()) return false;
+        try {
+            if (minecraft != null && minecraft.player != null) {
+                if (raw.startsWith("/")) minecraft.player.connection.sendCommand(raw.substring(1));
+                else minecraft.player.connection.sendChat(raw);
+            }
+            box.setValue("");
+            if (closeAfter) chatQuickOpen = false;
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void openChatQuickInput() {
+        stopObserveKey();
+        openMenu = null;
+        popupBounds = null;
+        popupRows.clear();
+        danmakuPanelOpen = false;
+        vrSettingsOpen = false;
+        chatPanelOpen = false;
+        qualityPanelOpen = false;
+        if (queueOpen) closeQueueWindow();
+        ensureChatInputs();
+        quickChatInput.setValue("");
+        chatQuickOpen = true;
+        computeChatQuick();
+    }
+
+    private void computeChatQuick() {
+        quickW = Math.min(300, Math.max(200, width - 80));
+        quickH = 36;
+        quickX = (width - quickW) / 2;
+        quickY = (height - quickH) / 2;
+    }
+
+    private int chatInputRowY() {
+        return chatY + 188;
+    }
+
+    private void drawChatInputBox(GuiGraphics g, EditBox box, int boxX, int boxY, int boxW, boolean focused) {
+        g.fill(boxX, boxY, boxX + boxW, boxY + 18, 0xFF0C1018);
+        g.renderOutline(boxX, boxY, boxW, 18, focused ? ACCENT : PANEL_BORDER);
+        if (box != null) {
+            box.setX(boxX + 4);
+            box.setY(boxY + 5);
+            box.setWidth(Math.max(8, boxW - 8));
+            if (box.getValue().isEmpty()) {
+                g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.input_hint"),
+                        boxX + 5, boxY + 5, 0xFF808080, false);
+            }
+        }
+    }
+
+    private void drawChatPlaneButton(GuiGraphics g, int x, int y, int mouseX, int mouseY) {
+        boolean hover = isInside(mouseX, mouseY, x, y, BTN, BTN);
+        drawButtonBox(g, x, y, BTN, hover, NODE_BODY);
+        drawPixelIcon(g, x, y, ICON_SEND, null, hover ? ACCENT : TEXT);
+    }
+
+    private void renderChatWidgets(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    private boolean handleChatQuickClick(double mx, double my, int button) {
+        computeChatQuick();
+        if (!inside(mx, my, quickX, quickY, quickW, quickH)) {
+            chatQuickOpen = false;
+            return true;
+        }
+        int inputX = quickX + 8;
+        int inputY = quickY + 9;
+        int planeX = quickX + quickW - 8 - BTN;
+        int inputW = planeX - 4 - inputX;
+        if (inside(mx, my, planeX, inputY, BTN, BTN)) {
+            sendChatInput(quickChatInput, true);
+            return true;
+        }
+        if (quickChatInput != null) {
+            quickChatInput.setFocused(true);
+            if (inside(mx, my, inputX, inputY, inputW, 18)) {
+                quickChatInput.mouseClicked(mx, my, button);
+            }
+        }
+        return true;
+    }
+
+    private void drawChatQuickModal(GuiGraphics g, int mouseX, int mouseY) {
+        computeChatQuick();
+        g.fill(quickX, quickY, quickX + quickW, quickY + quickH, 0xF2101520);
+        g.renderOutline(quickX, quickY, quickW, quickH, PANEL_BORDER);
+        int inputX = quickX + 8;
+        int inputY = quickY + 9;
+        int planeX = quickX + quickW - 8 - BTN;
+        int inputW = planeX - 4 - inputX;
+        drawChatInputBox(g, quickChatInput, inputX, inputY, inputW,
+                quickChatInput != null && quickChatInput.isFocused());
+        drawChatPlaneButton(g, planeX, inputY, mouseX, mouseY);
+    }
+
+    private int minChatDragX() {
+        return lockButtonX() + BTN + 6;
+    }
+
+    private float maxChatDrag() {
+        return Math.max(0f, chatButtonX() - minChatDragX());
+    }
+
+    private int chatButtonVisualX() {
+        return chatButtonX() - Math.round(chatDragActive ? chatDragOffset : 0f);
+    }
+
     // ================================================================ chat settings modal
 
     private void computeChatPanel() {
         chatW = Math.min(360, Math.max(300, width - 60));
-        chatH = 224;
+        chatH = 218;
         chatX = (width - chatW) / 2;
         chatY = (height - chatH) / 2;
     }
 
     private int chatTypeRowY() {
-        return chatY + 48;
+        return chatY + 24;
     }
 
     private int chatNormalRowY() {
-        return chatY + 148;
+        return chatY + 122;
     }
 
     private int chatLatestRowY() {
-        return chatY + 168;
+        return chatY + 142;
     }
 
     private int chatCountRowY() {
-        return chatY + 188;
+        return chatY + 162;
     }
 
     private static final int CHAT_ARROW_W = 12;
@@ -4181,11 +4541,10 @@ public class ImmersiveScreenScreen extends Screen {
         computeChatPanel();
         g.fill(chatX, chatY, chatX + chatW, chatY + chatH, 0xF2101520);
         g.renderOutline(chatX, chatY, chatW, chatH, PANEL_BORDER);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.panel_title"), chatX + 12, chatY + 10, MENU_TITLE, true);
 
         int pad = 14, innerX = chatX + pad, innerW = chatW - pad * 2;
         ClientConfig cfg = ClientConfig.get();
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.type"), innerX, chatY + 34, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.type"), innerX, chatY + 10, TEXT_DIM, true);
         String[] typeKeys = {
                 "gui.videoplayer_immersiveviewing.chat.type.none",
                 "gui.videoplayer_immersiveviewing.chat.type.chat",
@@ -4196,7 +4555,7 @@ public class ImmersiveScreenScreen extends Screen {
             drawChatOptionRow(g, innerX, chatTypeRowY() + i * 20, innerW, mouseX, mouseY,
                     cfg.chatDisplayMode == i, chatKeyMode && chatKeySel == i, Component.translatable(typeKeys[i]));
         }
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 134, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 108, TEXT_DIM, true);
         drawChatOptionRow(g, innerX, chatNormalRowY(), innerW, mouseX, mouseY,
                 !cfg.chatLatestOnly, chatKeyMode && chatKeySel == 4,
                 Component.translatable("gui.videoplayer_immersiveviewing.chat.length.normal"));
@@ -4225,6 +4584,13 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawCenteredString(font, String.valueOf(cfg.chatLatestCount), numX + CHAT_NUM_W / 2, countRowY + 5,
                 enabled ? (countKeySel ? ACCENT : TEXT) : LOCKED);
         drawChatArrowButton(g, rightX, countRowY, CHAT_ARROW_W, BTN, false, rightHover, rightDisabled);
+
+        // Bottom chat input row + paper-plane send button.
+        int inputY = chatInputRowY();
+        int planeX = innerX + innerW - BTN;
+        int inputW = innerW - BTN - 4;
+        drawChatInputBox(g, chatInput, innerX, inputY, inputW, chatInput != null && chatInput.isFocused());
+        drawChatPlaneButton(g, planeX, inputY, mouseX, mouseY);
 
         int cx = chatX + chatW - 22, cy = chatY + 8;
         boolean xHover = isInside(mouseX, mouseY, cx, cy, 14, 14);
@@ -4303,6 +4669,21 @@ public class ImmersiveScreenScreen extends Screen {
             return true;
         }
         int pad = 14, innerX = chatX + pad, innerW = chatW - pad * 2;
+        int inputY = chatInputRowY();
+        int planeX = innerX + innerW - BTN;
+        int inputW = innerW - BTN - 4;
+        if (inside(mx, my, planeX, inputY, BTN, BTN)) {
+            sendChatInput(chatInput, false);
+            return true;
+        }
+        if (inside(mx, my, innerX, inputY, inputW, 18)) {
+            if (chatInput != null) {
+                chatInput.setFocused(true);
+                chatInput.mouseClicked(mx, my, button);
+            }
+            return true;
+        }
+        if (chatInput != null) chatInput.setFocused(false);
         ClientConfig cfg = ClientConfig.get();
         for (int i = 0; i < 4; i++) {
             if (inside(mx, my, innerX, chatTypeRowY() + i * 20, innerW, BTN)) {
@@ -4364,9 +4745,9 @@ public class ImmersiveScreenScreen extends Screen {
             };
         }
         qualityW = Math.min(430, Math.max(320, width - 60));
-        qualityH = Math.min(Math.max(80, height - 40), 44 + inner);
+        qualityH = 44 + inner;
         qualityX = (width - qualityW) / 2;
-        qualityY = (height - qualityH) / 2;
+        qualityY = qualityH > height - 8 ? 4 : (height - qualityH) / 2;
     }
 
     private void toggleQualityPanel(boolean viaKeyboard) {
