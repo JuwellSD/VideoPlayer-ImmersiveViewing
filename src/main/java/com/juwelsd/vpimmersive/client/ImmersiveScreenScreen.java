@@ -3073,13 +3073,14 @@ public class ImmersiveScreenScreen extends Screen {
                 return;
             }
             case "manage" -> {
-                closePopupIfNotVrStyle();
                 if ("letterbox_bg".equals(action)) {
+                    // Cycling desktop option: keep the popup open so it can be clicked repeatedly.
                     ClientConfig cfg = ClientConfig.get();
                     cfg.letterboxBg = (cfg.letterboxBg + 1) % 3;
                     cfg.save();
                     return;
                 }
+                closePopupIfNotVrStyle();
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
                 } else if (idx == 1) {
