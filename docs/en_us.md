@@ -200,7 +200,7 @@ With [Vivecraft](https://www.vivecraft.org/) (1.21.1 NeoForge) installed and VR 
 - Clicking "Fixed Mode" fixes the screen at its current world position (in Soft follow this keeps the slightly delayed on-screen pose without snapping); "Follow Mode" makes it follow your head again.
 - Each screen's fixed position and orientation are stored in the local config **relative to the player's feet position and body yaw**:
   - Next time you enter the same screen, if a fixed pose was saved and is within 20 blocks of you, the viewer starts in "Fixed Mode" at that relative position/orientation;
-  - Clicking "Follow Mode" during a session is temporary and does not clear the saved fixed pose; next entry returns to the fixed pose;
+  - If you switch to "Follow Mode" before exiting, the next entry stays in Follow Mode and does not auto-switch back to Fixed Mode; the saved fixed pose is kept but not restored automatically;
   - Switching to "Fixed Mode" again overwrites the saved fixed pose;
   - If the saved pose is more than 20 blocks away, the viewer falls back to following this time without clearing the saved pose;
   - Screen distance and size are remembered globally, not per screen.

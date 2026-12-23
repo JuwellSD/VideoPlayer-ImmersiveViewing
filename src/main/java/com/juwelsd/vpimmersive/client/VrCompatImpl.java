@@ -126,10 +126,14 @@ final class VrCompatImpl {
         clearDrag();
         try {
             ClientConfig cfg = ClientConfig.get();
-            // Saved "stop follow" pose is restored relative to where the player is now; when
-            // none is saved (or it would be more than 20 blocks away) start in follow mode.
-            if (!restoreSavedFixedPose(cfg)) {
-                cfg.vrFollow = true;
+            // Respect the mode the player left in: if they switched to follow before exiting,
+            // re-entering stays in follow (the saved fixed pose is kept but not auto-restored).
+            // Only restore the saved fixed pose when the last session ended in fixed mode; if
+            // none is saved (or it would be more than 20 blocks away) fall back to follow.
+            if (!cfg.vrFollow) {
+                if (!restoreSavedFixedPose(cfg)) {
+                    cfg.vrFollow = true;
+                }
             }
         } catch (Throwable ignored) {
         }
