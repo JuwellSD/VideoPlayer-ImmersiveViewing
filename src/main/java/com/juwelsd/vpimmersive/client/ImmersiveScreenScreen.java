@@ -1701,6 +1701,8 @@ public class ImmersiveScreenScreen extends Screen {
                     && target.surface != ScreenSurface.SPHERE_360;
             boolean hasSubtitle = ccSubtitleActive();
             if (hasDanmaku || hasSubtitle) {
+                final int subX = drawX;
+                final int subW = drawW;
                 final int subY = h - drawH;
                 final float shift = subtitleLift * Math.min(BOTTOM_BAR_H, h);
                 compositeOffscreen(g, cg -> {
@@ -1715,7 +1717,7 @@ public class ImmersiveScreenScreen extends Screen {
                         // up with the bottom UI and smoothly slides back down after it disappears.
                         cg.pose().pushPose();
                         if (shift > 0f) cg.pose().translate(0f, -shift, 0f);
-                        ClientDanmakuRenderer.drawSubtitlePreview(cg, target, drawX, subY, drawW, drawH);
+                        ClientDanmakuRenderer.drawSubtitlePreview(cg, target, subX, subY, subW, drawH);
                         cg.pose().popPose();
                     } catch (Throwable ignored) {
                     }
