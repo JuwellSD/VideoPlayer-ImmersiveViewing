@@ -4125,11 +4125,15 @@ public class ImmersiveScreenScreen extends Screen {
 
     // ================================================================ chat display (消息管理)
 
+    /**
+     * Vanilla ChatComponent.getMessageOpacityMultiplier: fully opaque until age 180/200 of the
+     * lifetime, then a quadratic fade over the last 20 ticks (1 second).
+     */
     private static double chatEntryOpacity(ChatEntry e, long now) {
         long age = Math.max(0L, now - e.addedNanos);
         double t = 1.0 - age / (double) CHAT_LIFETIME_NANOS;
+        t *= 10.0;
         t = Math.max(0.0, Math.min(1.0, t));
-        t *= t;
         return t * t;
     }
 
@@ -4203,12 +4207,15 @@ public class ImmersiveScreenScreen extends Screen {
                 ChatRenderLine line = lines.get(i);
                 int top = y - CHAT_LINE_HEIGHT;
                 if (top < maxTopY) break;
-                int bgAlpha = (int) Math.round(255.0 * line.opacity() * bg);
-                if (bgAlpha > 0) {
-                    cg.fill(0, top, chatWidth, y, bgAlpha << 24);
-                }
                 int textAlpha = (int) Math.round(255.0 * line.opacity());
-                if (textAlpha > 0) {
+                // Vanilla skips lines at alpha <= 3: Font.tweakTransparency() forces any color
+                // whose alpha is < 4 to fully opaque, which would flash the text at 100% right
+                // before it expires (with no background box).
+                if (textAlpha > 3) {
+                    int bgAlpha = (int) Math.round(255.0 * line.opacity() * bg);
+                    if (bgAlpha > 0) {
+                        cg.fill(0, top, chatWidth, y, bgAlpha << 24);
+                    }
                     cg.drawString(font, line.text(), 4, top, 0xFFFFFF | (textAlpha << 24), true);
                 }
                 y = top;
