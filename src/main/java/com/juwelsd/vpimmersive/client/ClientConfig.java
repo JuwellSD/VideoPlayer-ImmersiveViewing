@@ -111,6 +111,10 @@ public final class ClientConfig {
                     }
                     if (c.vrSubtitleScreen < 0 || c.vrSubtitleScreen > 2) c.vrSubtitleScreen = 1;
                     if (c.letterboxBg < 0 || c.letterboxBg > 2) c.letterboxBg = 0;
+                    if (Double.isNaN(c.vrDistance) || Double.isInfinite(c.vrDistance)) c.vrDistance = 2.5;
+                    c.vrDistance = Math.max(1.0, Math.min(10.0, Math.round(c.vrDistance * 10.0) / 10.0));
+                    if (Double.isNaN(c.vrSize) || Double.isInfinite(c.vrSize)) c.vrSize = 1.0;
+                    c.vrSize = Math.max(0.4, Math.min(10.0, Math.round(c.vrSize * 10.0) / 10.0));
                     if (Double.isNaN(c.vrSoftDelay) || Double.isInfinite(c.vrSoftDelay)) c.vrSoftDelay = 0.18;
                     c.vrSoftDelay = Math.max(0.05, Math.min(0.50, Math.round(c.vrSoftDelay * 100.0) / 100.0));
                     return c;

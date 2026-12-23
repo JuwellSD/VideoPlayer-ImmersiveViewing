@@ -816,7 +816,7 @@ final class VrCompatImpl {
                 float dist = controllerDistance(data);
                 if (resizeStartDist > 1.0e-4f && dist > 1.0e-4f) {
                     double ratio = dist / (double) resizeStartDist;
-                    double size = Math.max(0.4, Math.min(2.0, resizeStartSize * ratio));
+                    double size = Math.max(0.4, Math.min(10.0, resizeStartSize * ratio));
                     size = Math.round(size * 100.0) / 100.0;
                     ClientConfig.get().vrSize = size;
                 }
