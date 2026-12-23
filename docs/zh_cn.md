@@ -11,7 +11,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 模组名称 | 沉浸式观影（Immersive Viewing） |
-| 模组 ID | `videoplayer_immersiveviewing` |
+| 模组 ID | `immersive_viewing` |
 | 作者 | JuwellSD |
 | 支持版本 | Minecraft 1.21.1 / NeoForge 21.1+ / Java 21 |
 | 必需依赖 | [VideoPlayer](https://modrinth.com/mod/videoplayer) 2.0.4 及以上（[MC百科](https://www.mcmod.cn/class/20565.html)） |

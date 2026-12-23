@@ -22,7 +22,7 @@ VideoPlayer（NeoForge 1.21.1）的附属模组：用「沉浸式观影」物品
 
 ## 构建
 
-推送到 GitHub 后由 Actions 自动构建，产物在 Actions 的 Artifact 中（`videoplayer_immersiveviewing-NeoForge-1.21.1-1.0.0.jar`）。
+推送到 GitHub 后由 Actions 自动构建，产物在 Actions 的 Artifact 中（`immersive_viewing-NeoForge-1.21.1-1.0.0.jar`）。
 
 本地构建：`./gradlew build`（需 Java 21）。
 

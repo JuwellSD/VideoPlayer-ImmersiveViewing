@@ -83,16 +83,16 @@ public class ImmersiveScreenScreen extends Screen {
     // ---- danmaku settings (mirrors base VideoManagementScreen)
     private static final int[] DANMAKU_RANGE_OPTIONS = {25, 50, 75, 100};
     private static final String[] DANMAKU_SPEED_KEYS = {
-            "gui.videoplayer_immersiveviewing.danmaku.speed.slowest",
-            "gui.videoplayer_immersiveviewing.danmaku.speed.slow",
-            "gui.videoplayer_immersiveviewing.danmaku.speed.medium",
-            "gui.videoplayer_immersiveviewing.danmaku.speed.fast",
-            "gui.videoplayer_immersiveviewing.danmaku.speed.fastest"
+            "gui.immersive_viewing.danmaku.speed.slowest",
+            "gui.immersive_viewing.danmaku.speed.slow",
+            "gui.immersive_viewing.danmaku.speed.medium",
+            "gui.immersive_viewing.danmaku.speed.fast",
+            "gui.immersive_viewing.danmaku.speed.fastest"
     };
     private static final String[] DANMAKU_DENSITY_KEYS = {
-            "gui.videoplayer_immersiveviewing.danmaku.density.normal",
-            "gui.videoplayer_immersiveviewing.danmaku.density.more",
-            "gui.videoplayer_immersiveviewing.danmaku.density.overlap"
+            "gui.immersive_viewing.danmaku.density.normal",
+            "gui.immersive_viewing.danmaku.density.more",
+            "gui.immersive_viewing.danmaku.density.overlap"
     };
 
     private static final String[] ICON_IDS = {"quality", "danmaku", "danmaku_settings", "cc", "manage", "queue", "video_type", "surface", "fit", "audio"};
@@ -512,7 +512,7 @@ public class ImmersiveScreenScreen extends Screen {
     private boolean mouseReleasedOnce = false;
 
     public ImmersiveScreenScreen(ClientVideoScreen target, ClientVideoArea area) {
-        super(Component.translatable("gui.videoplayer_immersiveviewing.observe"));
+        super(Component.translatable("gui.immersive_viewing.observe"));
         this.target = target;
         this.area = area;
         this.audioExclusive = ClientConfig.get().audioExclusive;
@@ -728,7 +728,7 @@ public class ImmersiveScreenScreen extends Screen {
                 } else {
                     // Instant re-lock on a fresh tap while unlocked.
                     globalLocked = true;
-                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.locked").getString());
+                    setToast(Component.translatable("gui.immersive_viewing.shortcut.locked").getString());
                 }
             }
             return true;
@@ -788,10 +788,10 @@ public class ImmersiveScreenScreen extends Screen {
             case 68 -> { // D: danmaku toggle
                 if (!isKeyRepeat(keyCode)) {
                     ClientDanmakuController.toggleGlobal();
-                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.danmaku",
+                    setToast(Component.translatable("gui.immersive_viewing.shortcut.danmaku",
                             Component.translatable(ClientDanmakuController.isGlobalEnabled()
-                                    ? "gui.videoplayer_immersiveviewing.shortcut.on"
-                                    : "gui.videoplayer_immersiveviewing.shortcut.off").getString()).getString());
+                                    ? "gui.immersive_viewing.shortcut.on"
+                                    : "gui.immersive_viewing.shortcut.off").getString()).getString());
                 }
                 return true;
             }
@@ -810,10 +810,10 @@ public class ImmersiveScreenScreen extends Screen {
                     ClientConfig.get().save();
                     if (audioExclusive) AudioExclusive.apply(target);
                     else AudioExclusive.restore();
-                    setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.audio",
+                    setToast(Component.translatable("gui.immersive_viewing.shortcut.audio",
                             Component.translatable(audioExclusive
-                                    ? "gui.videoplayer_immersiveviewing.shortcut.on"
-                                    : "gui.videoplayer_immersiveviewing.shortcut.off").getString()).getString());
+                                    ? "gui.immersive_viewing.shortcut.on"
+                                    : "gui.immersive_viewing.shortcut.off").getString()).getString());
                 }
                 return true;
             }
@@ -932,7 +932,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (cur == null) return;
         int v = Mth.clamp(VolumeCompat.get(cur) + delta, 0, 100);
         VolumeCompat.set(cur, v);
-        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.volume", String.valueOf(v)).getString());
+        setToast(Component.translatable("gui.immersive_viewing.shortcut.volume", String.valueOf(v)).getString());
     }
 
     private void shortcutBrightness(int delta) {
@@ -940,18 +940,18 @@ public class ImmersiveScreenScreen extends Screen {
         int v = Mth.clamp(VideoPlayerClient.config.brightness + delta, 0, 100);
         VideoPlayerClient.config.brightness = v;
         try { VideoPlayerClient.saveConfig(); } catch (Throwable ignored) {}
-        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.brightness", String.valueOf(v)).getString());
+        setToast(Component.translatable("gui.immersive_viewing.shortcut.brightness", String.valueOf(v)).getString());
     }
 
     private void shortcutSeek(long deltaMs) {
         ClientVideoScreen playback = target.getScreen();
         if (playback == null) return;
         if (!canSeek(playback)) {
-            if (globalLocked) setToast(Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString());
+            if (globalLocked) setToast(Component.translatable("gui.immersive_viewing.progress_locked_hint").getString());
             return;
         }
         if (globalLocked) {
-            setToast(Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString());
+            setToast(Component.translatable("gui.immersive_viewing.progress_locked_hint").getString());
             return;
         }
         IVideoPlayer player = playback.player;
@@ -979,7 +979,7 @@ public class ImmersiveScreenScreen extends Screen {
         ClientVideoScreen playback = target.getScreen();
         if (playback == null || !canSeek(playback) || globalLocked) return;
         applySeek(playback, targetMs);
-        setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.seeked",
+        setToast(Component.translatable("gui.immersive_viewing.shortcut.seeked",
                 String.valueOf(targetMs / 60000L), String.valueOf((targetMs / 1000L) % 60L)).getString());
     }
 
@@ -990,26 +990,26 @@ public class ImmersiveScreenScreen extends Screen {
         ClientVideoScreen playback = target.getScreen();
         ClientSubtitleController sub = playback != null ? playback.subtitles() : null;
         if (sub == null || !sub.availableForCurrentVideo()) {
-            setToast(Component.translatable("gui.videoplayer_immersiveviewing.no_subtitle").getString());
+            setToast(Component.translatable("gui.immersive_viewing.no_subtitle").getString());
             return;
         }
         List<ClientSubtitleController.Option> options = sub.options();
         if (options.isEmpty()) {
             setToast(Component.translatable(sub.catalogLoaded()
-                    ? "gui.videoplayer_immersiveviewing.no_subtitle"
-                    : "gui.videoplayer_immersiveviewing.subtitle_loading").getString());
+                    ? "gui.immersive_viewing.no_subtitle"
+                    : "gui.immersive_viewing.subtitle_loading").getString());
             return;
         }
         if (options.size() == 1) {
             // Toggle the only track on/off
             if (sub.hasSelectedTrack()) {
                 sub.select("");
-                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.cc_off").getString());
+                setToast(Component.translatable("gui.immersive_viewing.shortcut.cc_off").getString());
             } else {
                 ClientSubtitleController.Option o = options.get(0);
                 String lbl = o.label() != null && !o.label().isBlank() ? o.label() : (o.language() == null || o.language().isBlank() ? "CC" : o.language());
                 sub.select(o.key());
-                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.cc_on", lbl).getString());
+                setToast(Component.translatable("gui.immersive_viewing.shortcut.cc_on", lbl).getString());
             }
             return;
         }
@@ -1071,7 +1071,7 @@ public class ImmersiveScreenScreen extends Screen {
         if (screenRemoved && localPaused) setLocalPaused(false);
         finishCleanup();
         if (screenRemoved && minecraft != null && minecraft.player != null) {
-            minecraft.player.displayClientMessage(Component.translatable("message.videoplayer_immersiveviewing.screen_removed").withStyle(ChatFormatting.YELLOW), true);
+            minecraft.player.displayClientMessage(Component.translatable("message.immersive_viewing.screen_removed").withStyle(ChatFormatting.YELLOW), true);
         }
         if (minecraft != null) {
             try {
@@ -1138,7 +1138,7 @@ public class ImmersiveScreenScreen extends Screen {
             resumePlayer.pause(false);
         } catch (Throwable ignored) {
         }
-        setToast(Component.translatable("gui.videoplayer_immersiveviewing.pause.status.resumed",
+        setToast(Component.translatable("gui.immersive_viewing.pause.status.resumed",
                 String.valueOf(synced / 60000L), String.valueOf((synced / 1000L) % 60L)).getString());
     }
 
@@ -1180,7 +1180,7 @@ public class ImmersiveScreenScreen extends Screen {
                 int alpha = pauseViaKey ? 255 : Math.max(0, Math.min(255, (int) (255 * fade)));
                 ClientVideoScreen playback = target != null ? target.getScreen() : null;
                 long p = globalScreenProgress(playback);
-                String text = Component.translatable("gui.videoplayer_immersiveviewing.pause.status.current",
+                String text = Component.translatable("gui.immersive_viewing.pause.status.current",
                         String.valueOf(p / 60000L), String.valueOf((p / 1000L) % 60L)).getString();
                 drawCenterNotice(g, text, withAlpha(ACCENT, alpha), alpha);
             }
@@ -1557,7 +1557,7 @@ public class ImmersiveScreenScreen extends Screen {
                 pendingSeekTargetMs = -1L;
                 dragProgressMs = -1;
                 applySeek(pendingPlayback, targetMs);
-                setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.seeked",
+                setToast(Component.translatable("gui.immersive_viewing.shortcut.seeked",
                         String.valueOf(targetMs / 60000L), String.valueOf((targetMs / 1000L) % 60L)).getString());
             } else {
                 dragProgressMs = pendingSeekTargetMs;
@@ -1577,7 +1577,7 @@ public class ImmersiveScreenScreen extends Screen {
             lockHoldActive = false;
             globalLocked = false;
             // lockQHeld stays true until the physical key is released, preventing instant re-lock from key repeat.
-            setToast(Component.translatable("gui.videoplayer_immersiveviewing.shortcut.unlocked").getString());
+            setToast(Component.translatable("gui.immersive_viewing.shortcut.unlocked").getString());
         }
         boolean wantToolbar = !observingHold && (modalOpen || nearEdge || openMenu != null || entryShow || seekHold || observeKeyHeld);
         if (wantToolbar) toolbarVisible = true;
@@ -1768,8 +1768,8 @@ public class ImmersiveScreenScreen extends Screen {
         WorldCapture.drawFlipped(g, 0, 0, width, height);
         g.fill(0, 0, width, 22, 0x90000000);
         String hint = observeKeyHeld
-                ? Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint_key").getString()
-                : Component.translatable("gui.videoplayer_immersiveviewing.observe.release_hint").getString();
+                ? Component.translatable("gui.immersive_viewing.observe.release_hint_key").getString()
+                : Component.translatable("gui.immersive_viewing.observe.release_hint").getString();
         g.drawCenteredString(font, hint, width / 2, 7, ACCENT);
     }
 
@@ -1816,9 +1816,9 @@ public class ImmersiveScreenScreen extends Screen {
         drawButtonBox(g, lx, ly, BTN, lockHover, globalLocked ? 0xFF2A2F3A : 0xFF1E3A2C);
         drawIconLock(g, lx, ly, globalLocked ? ACCENT : 0xFF7CFF8A);
         if (lockHover && barTooltipsAllowed()) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.global_lock"), "Q", true), ChatFormatting.YELLOW);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc"), ChatFormatting.WHITE);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.global_lock.desc.warn"), ChatFormatting.RED);
+            addTooltip(withShortcut(Component.translatable("gui.immersive_viewing.global_lock"), "Q", true), ChatFormatting.YELLOW);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.global_lock.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.global_lock.desc.warn"), ChatFormatting.RED);
         }
 
         // left of the screen switcher: chat display settings (symmetric with pause on the right)
@@ -1845,10 +1845,10 @@ public class ImmersiveScreenScreen extends Screen {
             }
         }
         if (chatHover && barTooltipsAllowed() && !chatDragActive) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.chat.title"), "T", false), ChatFormatting.YELLOW);
+            addTooltip(withShortcut(Component.translatable("gui.immersive_viewing.chat.title"), "T", false), ChatFormatting.YELLOW);
             addTooltipLine(Component.translatable(vrUiStyle()
-                    ? "gui.videoplayer_immersiveviewing.chat.vr_drag_tip"
-                    : "gui.videoplayer_immersiveviewing.chat.right_click_tip"), ChatFormatting.WHITE);
+                    ? "gui.immersive_viewing.chat.vr_drag_tip"
+                    : "gui.immersive_viewing.chat.right_click_tip"), ChatFormatting.WHITE);
         }
 
         // center: screen switcher
@@ -1860,7 +1860,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.drawString(font, label, sx + 10, sy + 5, TEXT, true);
         g.drawString(font, "v", sx + sw - 14, sy + 5, TEXT_DIM, true);
         if (swHover && barTooltipsAllowed()) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.screen_select"), ChatFormatting.YELLOW);
+            addTooltip(Component.translatable("gui.immersive_viewing.screen_select"), ChatFormatting.YELLOW);
             addTooltipLine(Component.literal(label), ChatFormatting.WHITE);
         }
 
@@ -1873,10 +1873,10 @@ public class ImmersiveScreenScreen extends Screen {
         if (localPaused) drawIconPlay(g, px, sy, pauseColor);
         else drawIconPause(g, px, sy, pauseColor);
         if (pauseHover && barTooltipsAllowed()) {
-            addTooltip(withShortcut(Component.translatable("gui.videoplayer_immersiveviewing.pause"), "Space", false), ChatFormatting.YELLOW);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn1"), ChatFormatting.RED);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.desc"), ChatFormatting.WHITE);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.pause.warn2"), ChatFormatting.RED);
+            addTooltip(withShortcut(Component.translatable("gui.immersive_viewing.pause"), "Space", false), ChatFormatting.YELLOW);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.pause.warn1"), ChatFormatting.RED);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.pause.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.pause.warn2"), ChatFormatting.RED);
         }
 
         // right: temporary observe (desktop only; hidden in VR and VR-style debug UI)
@@ -1887,14 +1887,14 @@ public class ImmersiveScreenScreen extends Screen {
             drawIconEye(g, ox, oy, obsHover ? ACCENT : TEXT);
             if (obsHover && barTooltipsAllowed()) {
                 boolean eConflict = observeKeyConflict();
-                Component obsTitle = Component.translatable("gui.videoplayer_immersiveviewing.observe");
+                Component obsTitle = Component.translatable("gui.immersive_viewing.observe");
                 if (!eConflict) obsTitle = withShortcut(obsTitle, "E", true);
                 addTooltip(obsTitle, ChatFormatting.YELLOW);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc2"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.desc3"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.observe.desc"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.observe.desc2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.observe.desc3"), ChatFormatting.WHITE);
                 if (eConflict) {
-                    addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.observe.e_conflict"), ChatFormatting.RED);
+                    addTooltipLine(Component.translatable("gui.immersive_viewing.observe.e_conflict"), ChatFormatting.RED);
                 }
             }
         }
@@ -1941,7 +1941,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Lock hint sits directly on the bottom-bar background, below every other UI element.
         if (globalLocked && seekable) {
-            String hint = Component.translatable("gui.videoplayer_immersiveviewing.progress_locked_hint").getString();
+            String hint = Component.translatable("gui.immersive_viewing.progress_locked_hint").getString();
             int maxHintW = Math.max(20, width - px - 8);
             if (font.width(hint) > maxHintW) hint = font.plainSubstrByWidth(hint, maxHintW);
             g.drawString(font, hint, px, py + 8, ACCENT, true);
@@ -1961,16 +1961,16 @@ public class ImmersiveScreenScreen extends Screen {
         // time (right of progress bar)
         g.drawString(font, formatTime(prog) + " / " + formatTime(total), timeX, py - 4, TEXT_DIM, true);
         if (barTooltipsAllowed() && !vrUiStyle() && mouseY >= py - 6 && mouseY < py + 14 && mouseX >= px && mouseX < px + pw) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.progress.tooltip"), ChatFormatting.YELLOW);
+            addTooltip(Component.translatable("gui.immersive_viewing.progress.tooltip"), ChatFormatting.YELLOW);
         }
 
         int rowY = top + ROW_Y_OFFSET;
         int bx = 12;
-        bx = drawSlider(g, bx, rowY, SLIDER_VOL_W, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.volume"), VolumeCompat.get(playback), v -> {
+        bx = drawSlider(g, bx, rowY, SLIDER_VOL_W, mouseX, mouseY, Component.translatable("gui.immersive_viewing.volume"), VolumeCompat.get(playback), v -> {
             ClientVideoScreen cur = target.getScreen();
             if (cur != null) VolumeCompat.set(cur, v);
         });
-        bx = drawSlider(g, bx, rowY, SLIDER_BRI_W, mouseX, mouseY, Component.translatable("gui.videoplayer_immersiveviewing.brightness"), VideoPlayerClient.config == null ? 100 : VideoPlayerClient.config.brightness, v -> {
+        bx = drawSlider(g, bx, rowY, SLIDER_BRI_W, mouseX, mouseY, Component.translatable("gui.immersive_viewing.brightness"), VideoPlayerClient.config == null ? 100 : VideoPlayerClient.config.brightness, v -> {
             if (VideoPlayerClient.config != null) VideoPlayerClient.config.brightness = Mth.clamp(v, 0, 100);
         });
 
@@ -2060,17 +2060,17 @@ public class ImmersiveScreenScreen extends Screen {
 
     private Component iconTitle(String id) {
         return switch (id) {
-            case "quality" -> Component.translatable("gui.videoplayer_immersiveviewing.quality");
-            case "danmaku" -> Component.translatable("gui.videoplayer_immersiveviewing.danmaku");
-            case "danmaku_settings" -> Component.translatable("gui.videoplayer_immersiveviewing.danmaku_settings");
-            case "cc" -> Component.translatable("gui.videoplayer_immersiveviewing.cc");
-            case "manage" -> Component.translatable("gui.videoplayer_immersiveviewing.play_manage");
-            case "queue" -> Component.translatable("gui.videoplayer_immersiveviewing.queue");
-            case "video_type" -> Component.translatable("gui.videoplayer_immersiveviewing.video_type");
-            case "surface" -> Component.translatable("gui.videoplayer_immersiveviewing.surface");
-            case "fit" -> Component.translatable("gui.videoplayer_immersiveviewing.fit");
-            case "audio" -> Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive");
-            case "vr_settings" -> Component.translatable("gui.videoplayer_immersiveviewing.vr.settings");
+            case "quality" -> Component.translatable("gui.immersive_viewing.quality");
+            case "danmaku" -> Component.translatable("gui.immersive_viewing.danmaku");
+            case "danmaku_settings" -> Component.translatable("gui.immersive_viewing.danmaku_settings");
+            case "cc" -> Component.translatable("gui.immersive_viewing.cc");
+            case "manage" -> Component.translatable("gui.immersive_viewing.play_manage");
+            case "queue" -> Component.translatable("gui.immersive_viewing.queue");
+            case "video_type" -> Component.translatable("gui.immersive_viewing.video_type");
+            case "surface" -> Component.translatable("gui.immersive_viewing.surface");
+            case "fit" -> Component.translatable("gui.immersive_viewing.fit");
+            case "audio" -> Component.translatable("gui.immersive_viewing.audio_exclusive");
+            case "vr_settings" -> Component.translatable("gui.immersive_viewing.vr.settings");
             default -> Component.empty();
         };
     }
@@ -2111,9 +2111,9 @@ public class ImmersiveScreenScreen extends Screen {
             Component tip = label.copy();
             if (!vrUiStyle()) {
                 String lbl = label.getString();
-                if (lbl.equals(Component.translatable("gui.videoplayer_immersiveviewing.volume").getString())) {
+                if (lbl.equals(Component.translatable("gui.immersive_viewing.volume").getString())) {
                     tip = withShortcut(tip, "↑↓", false);
-                } else if (lbl.equals(Component.translatable("gui.videoplayer_immersiveviewing.brightness").getString())) {
+                } else if (lbl.equals(Component.translatable("gui.immersive_viewing.brightness").getString())) {
                     tip = withShortcut(tip, "PgUp/PgDn", false);
                 }
             }
@@ -2135,22 +2135,22 @@ public class ImmersiveScreenScreen extends Screen {
                 tip = withShortcut(tip, key, false);
             }
             if (lockAffected && globalLocked) {
-                tip = Component.empty().append(tip).append(Component.translatable("gui.videoplayer_immersiveviewing.locked_suffix").withStyle(ChatFormatting.GRAY));
+                tip = Component.empty().append(tip).append(Component.translatable("gui.immersive_viewing.locked_suffix").withStyle(ChatFormatting.GRAY));
             }
             addTooltip(tip, lockAffected && globalLocked ? ChatFormatting.GRAY : ChatFormatting.YELLOW);
             if (id.equals("audio")) {
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.audio_exclusive.desc2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.audio_exclusive.desc"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.audio_exclusive.desc2"), ChatFormatting.WHITE);
             } else if (id.equals("quality")) {
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint1"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.quality.hint2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.quality.hint1"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.quality.hint2"), ChatFormatting.WHITE);
             } else if (id.equals("cc")) {
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.cc.hint1"), ChatFormatting.WHITE);
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.cc.hint2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.cc.hint1"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.cc.hint2"), ChatFormatting.WHITE);
             } else if (id.equals("video_type")) {
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.video_type.hint"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.video_type.hint"), ChatFormatting.WHITE);
             } else if (id.equals("vr_settings")) {
-                addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.controls_tip"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.vr.controls_tip"), ChatFormatting.WHITE);
             }
         }
         return x + BTN + 4;
@@ -2277,7 +2277,7 @@ public class ImmersiveScreenScreen extends Screen {
                 boolean bili = playback != null && isBili(playback);
                 boolean yt = playback != null && isYouTube(playback);
                 if (!bili && !yt) {
-                    list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.quality"), false, true));
+                    list.add(new MenuItem(Component.translatable("gui.immersive_viewing.quality"), false, true));
                     break;
                 }
                 int[] opts = bili ? com.github.squi2rel.vp.provider.bilibili.BiliQuality.options()
@@ -2287,7 +2287,7 @@ public class ImmersiveScreenScreen extends Screen {
                         : com.github.squi2rel.vp.provider.youtube.YouTubeQuality.normalizeClient(VideoPlayerClient.config == null ? com.github.squi2rel.vp.provider.youtube.YouTubeQuality.AUTO : VideoPlayerClient.config.youtubeQuality);
                 int followQ = followGlobalQuality(bili);
                 boolean followSelected = cur == followQ;
-                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.quality")));
+                list.add(MenuItem.title(Component.translatable("gui.immersive_viewing.quality")));
                 for (int i = opts.length - 1; i >= 0; i--) {
                     int q = opts[i];
                     String label = qualityLabel(bili, q);
@@ -2295,22 +2295,22 @@ public class ImmersiveScreenScreen extends Screen {
                 }
                 String globalLabel = bili ? screenBiliLabel() : screenYouTubeLabel();
                 list.add(MenuItem.spacer());
-                list.add(MenuItem.option(Component.literal(tr("gui.videoplayer_immersiveviewing.menu.follow_global") + "：" + globalLabel), followSelected, false, "quality_follow"));
+                list.add(MenuItem.option(Component.literal(tr("gui.immersive_viewing.menu.follow_global") + "：" + globalLabel), followSelected, false, "quality_follow"));
             }
             case "cc" -> {
                 ClientSubtitleController sub = playback != null ? playback.subtitles() : null;
                 if (sub == null || !sub.availableForCurrentVideo()) {
-                    list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.no_subtitle"), false, true));
+                    list.add(new MenuItem(Component.translatable("gui.immersive_viewing.no_subtitle"), false, true));
                 } else {
-                    list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.off"), !sub.hasSelectedTrack(), false));
+                    list.add(new MenuItem(Component.translatable("gui.immersive_viewing.off"), !sub.hasSelectedTrack(), false));
                     if (sub.options().isEmpty()) {
                         String emptyKey;
                         if (!sub.catalogLoaded()) {
-                            emptyKey = "gui.videoplayer_immersiveviewing.subtitle_loading";
+                            emptyKey = "gui.immersive_viewing.subtitle_loading";
                         } else if (isSubtitleLoginMissing(playback)) {
-                            emptyKey = "gui.videoplayer_immersiveviewing.subtitle_login_maybe";
+                            emptyKey = "gui.immersive_viewing.subtitle_login_maybe";
                         } else {
-                            emptyKey = "gui.videoplayer_immersiveviewing.no_subtitle";
+                            emptyKey = "gui.immersive_viewing.no_subtitle";
                         }
                         list.add(new MenuItem(Component.translatable(emptyKey), false, true));
                     }
@@ -2323,26 +2323,26 @@ public class ImmersiveScreenScreen extends Screen {
                     ClientConfig cfg = ClientConfig.get();
                     list.add(MenuItem.spacer());
                     String screenKey = switch (cfg.vrSubtitleScreen) {
-                        case 1 -> "gui.videoplayer_immersiveviewing.cc.screen.bottom";
-                        case 2 -> "gui.videoplayer_immersiveviewing.cc.screen.hanging";
-                        default -> "gui.videoplayer_immersiveviewing.cc.screen.off";
+                        case 1 -> "gui.immersive_viewing.cc.screen.bottom";
+                        case 2 -> "gui.immersive_viewing.cc.screen.hanging";
+                        default -> "gui.immersive_viewing.cc.screen.off";
                     };
                     list.add(MenuItem.option(Component.translatable(screenKey), cfg.vrSubtitleScreen != 0, false, "cc_screen"));
                     list.add(MenuItem.option(Component.translatable(cfg.vrSubtitleArm
-                            ? "gui.videoplayer_immersiveviewing.cc.arm.on"
-                            : "gui.videoplayer_immersiveviewing.cc.arm.off"), cfg.vrSubtitleArm, false, "cc_arm"));
+                            ? "gui.immersive_viewing.cc.arm.on"
+                            : "gui.immersive_viewing.cc.arm.off"), cfg.vrSubtitleArm, false, "cc_arm"));
                 }
             }
             case "manage" -> {
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sync"), false, target == null || !canScreen(VideoPermissionAction.SYNC)));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.vote_skip"), false, target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
+                list.add(new MenuItem(Component.translatable("gui.immersive_viewing.sync"), false, target == null || !canScreen(VideoPermissionAction.SYNC)));
+                list.add(new MenuItem(Component.translatable("gui.immersive_viewing.vote_skip"), false, target == null || !canScreen(VideoPermissionAction.VOTE_SKIP)));
+                list.add(new MenuItem(Component.translatable("gui.immersive_viewing.force_skip"), false, globalLocked || target == null || !canScreen(VideoPermissionAction.FORCE_SKIP)));
                 if (!vrUiStyle()) {
                     int bgMode = ClientConfig.get().letterboxBg;
                     String bgKey = switch (bgMode) {
-                        case 1 -> "gui.videoplayer_immersiveviewing.manage.letterbox.white";
-                        case 2 -> "gui.videoplayer_immersiveviewing.manage.letterbox.transparent";
-                        default -> "gui.videoplayer_immersiveviewing.manage.letterbox.black";
+                        case 1 -> "gui.immersive_viewing.manage.letterbox.white";
+                        case 2 -> "gui.immersive_viewing.manage.letterbox.transparent";
+                        default -> "gui.immersive_viewing.manage.letterbox.black";
                     };
                     list.add(MenuItem.spacer());
                     list.add(MenuItem.option(Component.translatable(bgKey), false, false, "letterbox_bg"));
@@ -2351,42 +2351,42 @@ public class ImmersiveScreenScreen extends Screen {
             case "video_type" -> {
                 Boolean ov = stereoOverride();
                 boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
-                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.video_type")));
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.local")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.2d"), Boolean.FALSE.equals(ov), false, "local_2d"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.3d"), Boolean.TRUE.equals(ov), false, "local_3d"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.menu.follow_global"), ov == null, false, "local_follow"));
+                list.add(MenuItem.title(Component.translatable("gui.immersive_viewing.video_type")));
+                list.add(MenuItem.section(Component.translatable("gui.immersive_viewing.menu.local")));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.2d"), Boolean.FALSE.equals(ov), false, "local_2d"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.3d"), Boolean.TRUE.equals(ov), false, "local_3d"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.menu.follow_global"), ov == null, false, "local_follow"));
                 list.add(MenuItem.spacer());
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.global")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.2d"), target != null && !target.stereo3d, dis, "global_2d"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.3d"), target != null && target.stereo3d, dis, "global_3d"));
+                list.add(MenuItem.section(Component.translatable("gui.immersive_viewing.menu.global")));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.2d"), target != null && !target.stereo3d, dis, "global_2d"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.3d"), target != null && target.stereo3d, dis, "global_3d"));
             }
             case "surface" -> {
                 boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.UPDATE_SCREEN);
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.flat"), target.surface != ScreenSurface.SPHERE_360, dis));
-                list.add(new MenuItem(Component.translatable("gui.videoplayer_immersiveviewing.sphere"), target.surface == ScreenSurface.SPHERE_360, dis || !target.spherePreset));
+                list.add(new MenuItem(Component.translatable("gui.immersive_viewing.flat"), target.surface != ScreenSurface.SPHERE_360, dis));
+                list.add(new MenuItem(Component.translatable("gui.immersive_viewing.sphere"), target.surface == ScreenSurface.SPHERE_360, dis || !target.spherePreset));
             }
             case "fit" -> {
                 Boolean ov = fitOverride();
                 boolean dis = globalLocked || target == null || !canScreen(VideoPermissionAction.SET_SCALE);
                 boolean screenStretch = target != null && target.fill;
-                list.add(MenuItem.title(Component.translatable("gui.videoplayer_immersiveviewing.fit")));
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.local")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), Boolean.TRUE.equals(ov), false, "local_stretch"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), Boolean.FALSE.equals(ov), false, "local_auto"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.menu.follow_global"), ov == null, false, "local_follow"));
+                list.add(MenuItem.title(Component.translatable("gui.immersive_viewing.fit")));
+                list.add(MenuItem.section(Component.translatable("gui.immersive_viewing.menu.local")));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.fit.stretch"), Boolean.TRUE.equals(ov), false, "local_stretch"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.fit.auto"), Boolean.FALSE.equals(ov), false, "local_auto"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.menu.follow_global"), ov == null, false, "local_follow"));
                 list.add(MenuItem.spacer());
-                list.add(MenuItem.section(Component.translatable("gui.videoplayer_immersiveviewing.menu.global")));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.stretch"), screenStretch, dis, "global_stretch"));
-                list.add(MenuItem.option(Component.translatable("gui.videoplayer_immersiveviewing.fit.auto"), !screenStretch, dis, "global_auto"));
+                list.add(MenuItem.section(Component.translatable("gui.immersive_viewing.menu.global")));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.fit.stretch"), screenStretch, dis, "global_stretch"));
+                list.add(MenuItem.option(Component.translatable("gui.immersive_viewing.fit.auto"), !screenStretch, dis, "global_auto"));
             }
             case "vr_hide" -> {
                 list.add(new MenuItem(Component.translatable(armUiHidden
-                        ? "gui.videoplayer_immersiveviewing.vr.show_arm"
-                        : "gui.videoplayer_immersiveviewing.vr.hide_arm"), false, false));
+                        ? "gui.immersive_viewing.vr.show_arm"
+                        : "gui.immersive_viewing.vr.hide_arm"), false, false));
                 list.add(new MenuItem(Component.translatable(vrScreenHidden
-                        ? "gui.videoplayer_immersiveviewing.vr.show_screen"
-                        : "gui.videoplayer_immersiveviewing.vr.hide_screen"), false, false));
+                        ? "gui.immersive_viewing.vr.show_screen"
+                        : "gui.immersive_viewing.vr.hide_screen"), false, false));
             }
             default -> {}
         }
@@ -2412,7 +2412,7 @@ public class ImmersiveScreenScreen extends Screen {
         // panel frame
         g.fill(dmX, dmY, dmX + dmW, dmY + dmH, 0xF2101520);
         g.renderOutline(dmX, dmY, dmW, dmH, PANEL_BORDER);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku_settings.title"), dmX + 12, dmY + 10, TEXT, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.danmaku_settings.title"), dmX + 12, dmY + 10, TEXT, true);
 
         int pad = 12;
         int innerX = dmX + pad;
@@ -2433,20 +2433,20 @@ public class ImmersiveScreenScreen extends Screen {
         int bgap = 6;
         int bw = (innerW - bgap * 2) / 3;
         drawToggle(g, innerX, blockRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_rolling"),
+                Component.translatable("gui.immersive_viewing.danmaku.block_rolling"),
                 () -> VideoPlayerClient.config.danmakuBlockRolling,
                 v -> { VideoPlayerClient.config.danmakuBlockRolling = v; saveDanmakuConfig(); });
         drawToggle(g, innerX + bw + bgap, blockRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_fixed"),
+                Component.translatable("gui.immersive_viewing.danmaku.block_fixed"),
                 () -> VideoPlayerClient.config.danmakuBlockFixed,
                 v -> { VideoPlayerClient.config.danmakuBlockFixed = v; saveDanmakuConfig(); });
         drawToggle(g, innerX + (bw + bgap) * 2, blockRow, innerW - (bw + bgap) * 2, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.block_colored"),
+                Component.translatable("gui.immersive_viewing.danmaku.block_colored"),
                 () -> VideoPlayerClient.config.danmakuBlockColored,
                 v -> { VideoPlayerClient.config.danmakuBlockColored = v; saveDanmakuConfig(); });
 
         // Display range
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.range"), innerX, rangeLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.danmaku.range"), innerX, rangeLabelY, TEXT_DIM, true);
         int rgap = 4;
         int rw = (innerW - rgap * (DANMAKU_RANGE_OPTIONS.length - 1)) / DANMAKU_RANGE_OPTIONS.length;
         for (int i = 0; i < DANMAKU_RANGE_OPTIONS.length; i++) {
@@ -2459,7 +2459,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Density (only at 100%)
         if (showDensity) {
-            g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.density"), innerX, densityLabelY, TEXT_DIM, true);
+            g.drawString(font, Component.translatable("gui.immersive_viewing.danmaku.density"), innerX, densityLabelY, TEXT_DIM, true);
             int dgap = 4;
             int dw = (innerW - dgap * (DANMAKU_DENSITY_KEYS.length - 1)) / DANMAKU_DENSITY_KEYS.length;
             for (int i = 0; i < DANMAKU_DENSITY_KEYS.length; i++) {
@@ -2471,7 +2471,7 @@ public class ImmersiveScreenScreen extends Screen {
         }
 
         // Speed
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.danmaku.speed"), innerX, speedLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.danmaku.speed"), innerX, speedLabelY, TEXT_DIM, true);
         int sgap = 4;
         int sw = (innerW - sgap * (DANMAKU_SPEED_KEYS.length - 1)) / DANMAKU_SPEED_KEYS.length;
         for (int i = 0; i < DANMAKU_SPEED_KEYS.length; i++) {
@@ -2483,19 +2483,19 @@ public class ImmersiveScreenScreen extends Screen {
 
         // Opacity
         drawPanelSlider(g, "opacity", innerX, opacityRow, innerW, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.opacity", sliderToOpacity(dmSliderValue("opacity"))),
+                Component.translatable("gui.immersive_viewing.danmaku.opacity", sliderToOpacity(dmSliderValue("opacity"))),
                 opacityToSlider(VideoPlayerClient.config.danmakuOpacity),
                 v -> { VideoPlayerClient.config.danmakuOpacity = sliderToOpacity(v); saveDanmakuConfig(); });
 
         // Scale
         drawPanelSlider(g, "scale", innerX, scaleRow, innerW, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.scale", sliderToScale(dmSliderValue("scale"))),
+                Component.translatable("gui.immersive_viewing.danmaku.scale", sliderToScale(dmSliderValue("scale"))),
                 scaleToSlider(VideoPlayerClient.config.danmakuScalePercent),
                 v -> { VideoPlayerClient.config.danmakuScalePercent = sliderToScale(v); saveDanmakuConfig(); });
 
         // Bottom guard
         drawToggle(g, innerX, guardRow, innerW, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.danmaku.bottom_guard"),
+                Component.translatable("gui.immersive_viewing.danmaku.bottom_guard"),
                 () -> VideoPlayerClient.config.danmakuBottomGuard,
                 v -> { VideoPlayerClient.config.danmakuBottomGuard = v; saveDanmakuConfig(); });
 
@@ -2705,9 +2705,9 @@ public class ImmersiveScreenScreen extends Screen {
         queueOpen = true;
         computeQueueWindow();
         if (queueInput == null) {
-            queueInput = new EditBox(font, qX + 16, qY + qH - 34 + 5, qW - 12 - 12 - 56 - 6 - 8, 18, Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint"));
+            queueInput = new EditBox(font, qX + 16, qY + qH - 34 + 5, qW - 12 - 12 - 56 - 6 - 8, 18, Component.translatable("gui.immersive_viewing.queue.url_hint"));
             queueInput.setMaxLength(VideoScreen.MAX_PLAY_URL_LENGTH);
-            queueInput.setHint(Component.translatable("gui.videoplayer_immersiveviewing.queue.url_hint").withStyle(ChatFormatting.DARK_GRAY));
+            queueInput.setHint(Component.translatable("gui.immersive_viewing.queue.url_hint").withStyle(ChatFormatting.DARK_GRAY));
             queueInput.setBordered(false);
         }
         // re-position (bordered=false EditBox draws text flush at its own x/y, so inset it inside our frame)
@@ -2745,7 +2745,7 @@ public class ImmersiveScreenScreen extends Screen {
         // title bar
         g.fill(qX + 1, qY + 1, qX + qW - 1, qY + 26, 0xFF1A2230);
         g.fill(qX + 1, qY + 26, qX + qW - 1, qY + 27, PANEL_BORDER);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.title"), qX + 12, qY + 9, TEXT, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.queue.title"), qX + 12, qY + 9, TEXT, true);
 
         // close X top-right
         int cx = qX + qW - 22, cy = qY + 5;
@@ -2761,7 +2761,7 @@ public class ImmersiveScreenScreen extends Screen {
 
         List<VideoInfo> queue = currentQueue();
         if (queue.isEmpty()) {
-            g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.empty"), listX + listW / 2, listY + listH / 2 - 4, TEXT_DIM);
+            g.drawCenteredString(font, Component.translatable("gui.immersive_viewing.queue.empty"), listX + listW / 2, listY + listH / 2 - 4, TEXT_DIM);
         } else {
             int rowH = 20;
             int visibleRows = Math.max(1, (listH - 4) / rowH);
@@ -2776,8 +2776,8 @@ public class ImmersiveScreenScreen extends Screen {
                 VideoInfo info = queue.get(i);
                 boolean isPlaying = i == 0 && matches(playingInfo, info);
                 if (i == 0) g.fill(listX + 2, ry, listX + listW - 2, ry + rowH - 1, 0xFF1C2433);
-                String status = isPlaying ? Component.translatable("gui.videoplayer_immersiveviewing.queue.playing").getString()
-                        : Component.translatable("gui.videoplayer_immersiveviewing.queue.waiting").getString();
+                String status = isPlaying ? Component.translatable("gui.immersive_viewing.queue.playing").getString()
+                        : Component.translatable("gui.immersive_viewing.queue.waiting").getString();
                 String title = info.name() == null || info.name().isBlank() ? safe(info.rawPath()) : info.name();
                 String line = (i + 1) + ". " + title + "  [" + status + "]";
                 if (info.playerName() != null && !info.playerName().isBlank()) line += "  - " + info.playerName();
@@ -2802,9 +2802,9 @@ public class ImmersiveScreenScreen extends Screen {
         int playX = inputX + inputW + 6;
         boolean playHover = inside(mouseX, mouseY, playX, inputY, playW, 18);
         drawButtonBox(g, playX, inputY, playW, playHover, 0xFF2B3A2A);
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.queue.play"), playX + playW / 2, inputY + 5, playHover ? ACCENT : TEXT);
+        g.drawCenteredString(font, Component.translatable("gui.immersive_viewing.queue.play"), playX + playW / 2, inputY + 5, playHover ? ACCENT : TEXT);
         if (playHover) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.queue.play").copy(), ChatFormatting.YELLOW);
+            addTooltip(Component.translatable("gui.immersive_viewing.queue.play").copy(), ChatFormatting.YELLOW);
         }
     }
 
@@ -2835,7 +2835,7 @@ public class ImmersiveScreenScreen extends Screen {
         try {
             ClientPacketHandler.request(screen != null ? screen : target, url, result -> {
                 if (result != null && ClientPacketHandler.denied(result) && minecraft != null && minecraft.player != null) {
-                    minecraft.player.displayClientMessage(Component.translatable("gui.videoplayer_immersiveviewing.denied").withStyle(ChatFormatting.RED), true);
+                    minecraft.player.displayClientMessage(Component.translatable("gui.immersive_viewing.denied").withStyle(ChatFormatting.RED), true);
                 }
             });
             queueInput.setValue("");
@@ -2885,7 +2885,7 @@ public class ImmersiveScreenScreen extends Screen {
         g.renderOutline(x - 2, y - 2, w + 4, h + 4, PANEL_BORDER);
         WorldCapture.drawFlipped(g, x, y, w, h);
         g.fill(x, y + h - 14, x + w, y + h, 0x90000000);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.observe.hold_hint"), x + 4, y + h - 11, TEXT, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.observe.hold_hint"), x + 4, y + h - 11, TEXT, true);
     }
 
     // ================================================================ input
@@ -2988,13 +2988,13 @@ public class ImmersiveScreenScreen extends Screen {
             int rowY = top + ROW_Y_OFFSET;
             int bx = 12;
             if (inside(mx, my, bx, rowY, SLIDER_VOL_W, BTN)) {
-                draggingSlider = sliderKey(SLIDER_VOL_W, Component.translatable("gui.videoplayer_immersiveviewing.volume"));
+                draggingSlider = sliderKey(SLIDER_VOL_W, Component.translatable("gui.immersive_viewing.volume"));
                 applyBottomSlider(draggingSlider, mx, bx, SLIDER_VOL_W);
                 return true;
             }
             bx += SLIDER_VOL_W + 6;
             if (inside(mx, my, bx, rowY, SLIDER_BRI_W, BTN)) {
-                draggingSlider = sliderKey(SLIDER_BRI_W, Component.translatable("gui.videoplayer_immersiveviewing.brightness"));
+                draggingSlider = sliderKey(SLIDER_BRI_W, Component.translatable("gui.immersive_viewing.brightness"));
                 applyBottomSlider(draggingSlider, mx, bx, SLIDER_BRI_W);
                 return true;
             }
@@ -3573,10 +3573,10 @@ public class ImmersiveScreenScreen extends Screen {
         if (vrUiStyle()) return Component.empty();
         String text;
         if (hold) {
-            String holdKey = "Q".equals(key) ? "gui.videoplayer_immersiveviewing.shortcut.hold.q"
-                    : "E".equals(key) ? "gui.videoplayer_immersiveviewing.shortcut.hold.e"
-                    : "gui.videoplayer_immersiveviewing.shortcut.hold_suffix";
-            text = "gui.videoplayer_immersiveviewing.shortcut.hold.q".equals(holdKey) || "gui.videoplayer_immersiveviewing.shortcut.hold.e".equals(holdKey)
+            String holdKey = "Q".equals(key) ? "gui.immersive_viewing.shortcut.hold.q"
+                    : "E".equals(key) ? "gui.immersive_viewing.shortcut.hold.e"
+                    : "gui.immersive_viewing.shortcut.hold_suffix";
+            text = "gui.immersive_viewing.shortcut.hold.q".equals(holdKey) || "gui.immersive_viewing.shortcut.hold.e".equals(holdKey)
                     ? Component.translatable(holdKey).getString()
                     : Component.translatable(holdKey, key).getString();
         } else {
@@ -3815,7 +3815,7 @@ public class ImmersiveScreenScreen extends Screen {
         drawButtonBox(g, x, y, BTN, hover || selected, selected ? SELECTED_BG : NODE_BODY);
         drawIconEye(g, x, y, hover ? ACCENT : (selected ? ACCENT : TEXT));
         if (hover && barTooltipsAllowed()) {
-            addTooltip(Component.translatable("gui.videoplayer_immersiveviewing.vr.hide_ui"), ChatFormatting.YELLOW);
+            addTooltip(Component.translatable("gui.immersive_viewing.vr.hide_ui"), ChatFormatting.YELLOW);
         }
     }
 
@@ -4133,7 +4133,7 @@ public class ImmersiveScreenScreen extends Screen {
             }
             if (!chatEnabled && !ccSubtitleActive()) {
                 int cy = height / 2 - 24;
-                g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.hand_title"), width / 2, cy, ACCENT);
+                g.drawCenteredString(font, Component.translatable("gui.immersive_viewing.vr.hand_title"), width / 2, cy, ACCENT);
                 if (target.name != null && !target.name.isBlank()) {
                     g.drawCenteredString(font, Component.literal(target.name), width / 2, cy + 14, TEXT_DIM);
                 }
@@ -4524,7 +4524,7 @@ public class ImmersiveScreenScreen extends Screen {
             box.setY(boxY + 5);
             box.setWidth(Math.max(8, boxW - 8));
             if (box.getValue().isEmpty()) {
-                g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.input_hint"),
+                g.drawString(font, Component.translatable("gui.immersive_viewing.chat.input_hint"),
                         boxX + 5, boxY + 5, 0xFF808080, false);
             }
         }
@@ -4623,24 +4623,24 @@ public class ImmersiveScreenScreen extends Screen {
 
         int pad = 14, innerX = chatX + pad, innerW = chatW - pad * 2;
         ClientConfig cfg = ClientConfig.get();
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.type"), innerX, chatY + 10, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.chat.type"), innerX, chatY + 10, TEXT_DIM, true);
         String[] typeKeys = {
-                "gui.videoplayer_immersiveviewing.chat.type.none",
-                "gui.videoplayer_immersiveviewing.chat.type.chat",
-                "gui.videoplayer_immersiveviewing.chat.type.system",
-                "gui.videoplayer_immersiveviewing.chat.type.all"
+                "gui.immersive_viewing.chat.type.none",
+                "gui.immersive_viewing.chat.type.chat",
+                "gui.immersive_viewing.chat.type.system",
+                "gui.immersive_viewing.chat.type.all"
         };
         for (int i = 0; i < typeKeys.length; i++) {
             drawChatOptionRow(g, innerX, chatTypeRowY() + i * 20, innerW, mouseX, mouseY,
                     cfg.chatDisplayMode == i, chatKeyMode && chatKeySel == i, Component.translatable(typeKeys[i]));
         }
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.chat.length"), innerX, chatY + 108, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.chat.length"), innerX, chatY + 108, TEXT_DIM, true);
         drawChatOptionRow(g, innerX, chatNormalRowY(), innerW, mouseX, mouseY,
                 !cfg.chatLatestOnly, chatKeyMode && chatKeySel == 4,
-                Component.translatable("gui.videoplayer_immersiveviewing.chat.length.normal"));
+                Component.translatable("gui.immersive_viewing.chat.length.normal"));
         drawChatOptionRow(g, innerX, chatLatestRowY(), innerW, mouseX, mouseY,
                 cfg.chatLatestOnly, chatKeyMode && chatKeySel == 5,
-                Component.translatable("gui.videoplayer_immersiveviewing.chat.length.latest"));
+                Component.translatable("gui.immersive_viewing.chat.length.latest"));
 
         // Latest-count row: label + [arrow] [number] [arrow]
         int countRowY = chatCountRowY();
@@ -4650,7 +4650,7 @@ public class ImmersiveScreenScreen extends Screen {
             g.fill(innerX, countRowY, innerX + innerW, countRowY + BTN, SELECTED_BG);
             g.renderOutline(innerX, countRowY, innerW, BTN, ACCENT);
         }
-        Component limitLabel = Component.translatable("gui.videoplayer_immersiveviewing.chat.latest_limit");
+        Component limitLabel = Component.translatable("gui.immersive_viewing.chat.latest_limit");
         g.drawString(font, limitLabel, innerX, countRowY + 5, enabled ? TEXT : LOCKED, true);
         int leftX = innerX + font.width(limitLabel) + 6;
         int numX = leftX + CHAT_ARROW_W + 2;
@@ -4785,7 +4785,7 @@ public class ImmersiveScreenScreen extends Screen {
             return true;
         }
         int countRowY = chatCountRowY();
-        Component limitLabel = Component.translatable("gui.videoplayer_immersiveviewing.chat.latest_limit");
+        Component limitLabel = Component.translatable("gui.immersive_viewing.chat.latest_limit");
         int leftX = innerX + font.width(limitLabel) + 6;
         int numX = leftX + CHAT_ARROW_W + 2;
         int rightX = numX + CHAT_NUM_W + 2;
@@ -5056,7 +5056,7 @@ public class ImmersiveScreenScreen extends Screen {
         ClientConfig cfg = ClientConfig.get();
         g.fill(vrX, vrY, vrX + vrW, vrY + vrH, 0xF2101520);
         g.renderOutline(vrX, vrY, vrW, vrH, PANEL_BORDER);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.settings"), vrX + 12, vrY + 10, TEXT, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.settings"), vrX + 12, vrY + 10, TEXT, true);
 
         int pad = 14, innerX = vrX + pad, innerW = vrW - pad * 2;
         int distLabelY = vrY + 32, distRow = vrY + 44;
@@ -5065,59 +5065,59 @@ public class ImmersiveScreenScreen extends Screen {
         int modeLabelY = vrY + 148, modeRow = vrY + 160;
         int moveLabelY = vrY + 186, moveRow = vrY + 198;
 
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.distance"), innerX, distLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.distance"), innerX, distLabelY, TEXT_DIM, true);
         drawVrSlider(g, "distance", innerX, distRow, innerW, mouseX, mouseY,
                 vrDistanceToSlider(cfg.vrDistance),
-                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.distance_value").getString()
+                Component.literal(Component.translatable("gui.immersive_viewing.vr.distance_value").getString()
                         .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrDistance))),
                 !cfg.vrFollow, null,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.distance.disabled"), null);
+                Component.translatable("gui.immersive_viewing.vr.distance.disabled"), null);
 
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.size"), innerX, sizeLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.size"), innerX, sizeLabelY, TEXT_DIM, true);
         drawVrSlider(g, "size", innerX, sizeRow, innerW, mouseX, mouseY,
                 vrSizeToSlider(cfg.vrSize),
-                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.size_value").getString()
+                Component.literal(Component.translatable("gui.immersive_viewing.vr.size_value").getString()
                         .formatted(String.format(java.util.Locale.ROOT, "%.1f", cfg.vrSize))),
                 false, null, null,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.size.resize_tip"));
+                Component.translatable("gui.immersive_viewing.vr.size.resize_tip"));
 
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.follow"), innerX, followLabelY, TEXT_DIM, true);
         int gap = 4;
         int bw = (innerW - gap * 3) / 4;
         int bx = innerX;
         drawnVrFollowButton(g, bx, followRow, bw, mouseX, mouseY, cfg.vrFollow,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.start"));
+                Component.translatable("gui.immersive_viewing.vr.follow.start"));
         bx += bw + gap;
         drawnVrFollowButton(g, bx, followRow, bw, mouseX, mouseY, !cfg.vrFollow,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.follow.stop"));
+                Component.translatable("gui.immersive_viewing.vr.follow.stop"));
         bx += bw + gap;
         drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.reset_angle"), cfg.vrFollow);
+                Component.translatable("gui.immersive_viewing.vr.reset_angle"), cfg.vrFollow);
         bx += bw + gap;
         drawnVrActionButton(g, bx, followRow, bw, mouseX, mouseY,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.upright"), cfg.vrFollow);
+                Component.translatable("gui.immersive_viewing.vr.upright"), cfg.vrFollow);
 
         // Follow feel setting: mode toggle on the left, soft-follow delay slider on the right.
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode_setting"), innerX, modeLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.follow_mode_setting"), innerX, modeLabelY, TEXT_DIM, true);
         int modeW = vrModeButtonWidth(innerW);
         int delayX = innerX + modeW + gap;
         int delayW = innerW - modeW - gap;
         drawnVrModeToggleButton(g, innerX, modeRow, modeW, mouseX, mouseY, cfg.vrFollowSoft);
         drawVrSlider(g, "soft_delay", delayX, modeRow, delayW, mouseX, mouseY,
                 vrSoftDelayToSlider(cfg.vrSoftDelay),
-                Component.literal(Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay").getString()
+                Component.literal(Component.translatable("gui.immersive_viewing.vr.soft_delay").getString()
                         .formatted(String.format(java.util.Locale.ROOT, "%.2f", cfg.vrSoftDelay))),
                 !cfg.vrFollowSoft,
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.tooltip"),
-                Component.translatable("gui.videoplayer_immersiveviewing.vr.soft_delay.disabled"), null);
+                Component.translatable("gui.immersive_viewing.vr.soft_delay.tooltip"),
+                Component.translatable("gui.immersive_viewing.vr.soft_delay.disabled"), null);
 
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move"), innerX, moveLabelY, TEXT_DIM, true);
+        g.drawString(font, Component.translatable("gui.immersive_viewing.vr.allow_move"), innerX, moveLabelY, TEXT_DIM, true);
         drawnVrFollowButton(g, innerX, moveRow, innerW, mouseX, mouseY, cfg.vrAllowMove,
                 Component.translatable(cfg.vrAllowMove
-                        ? "gui.videoplayer_immersiveviewing.vr.allow_move.on"
-                        : "gui.videoplayer_immersiveviewing.vr.allow_move.off"));
+                        ? "gui.immersive_viewing.vr.allow_move.on"
+                        : "gui.immersive_viewing.vr.allow_move.off"));
         if (isInside(mouseX, mouseY, innerX, moveRow, innerW, BTN)) {
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.allow_move.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.vr.allow_move.desc"), ChatFormatting.WHITE);
         }
 
         int cx = vrX + vrW - 22, cy = vrY + 8;
@@ -5160,12 +5160,12 @@ public class ImmersiveScreenScreen extends Screen {
         drawButtonBox(g, x, y, w, hover, soft ? SELECTED_BG : NODE_BODY);
         if (soft) g.renderOutline(x, y, w, BTN, ACCENT);
         Component label = Component.translatable(soft
-                ? "gui.videoplayer_immersiveviewing.vr.follow_mode.soft"
-                : "gui.videoplayer_immersiveviewing.vr.follow_mode.rigid");
+                ? "gui.immersive_viewing.vr.follow_mode.soft"
+                : "gui.immersive_viewing.vr.follow_mode.rigid");
         drawCenteredFit(g, label, x + w / 2, y + 5, w - 4, hover || soft ? ACCENT : TEXT);
         if (hover) {
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode.rigid.desc"), ChatFormatting.WHITE);
-            addTooltipLine(Component.translatable("gui.videoplayer_immersiveviewing.vr.follow_mode.soft.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.vr.follow_mode.rigid.desc"), ChatFormatting.WHITE);
+            addTooltipLine(Component.translatable("gui.immersive_viewing.vr.follow_mode.soft.desc"), ChatFormatting.WHITE);
         }
     }
 

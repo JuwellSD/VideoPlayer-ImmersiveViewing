@@ -14,7 +14,7 @@ public class ScreenSelectScreen extends Screen {
     private final List<ClientVideoScreen> screens;
 
     public ScreenSelectScreen(ClientVideoArea area) {
-        super(Component.translatable("screen.videoplayer_immersiveviewing.select"));
+        super(Component.translatable("screen.immersive_viewing.select"));
         this.area = area;
         this.screens = ScreenLookup.screensIn(area);
     }
@@ -30,7 +30,7 @@ public class ScreenSelectScreen extends Screen {
         g.drawCenteredString(font, title, width / 2, 20, 0xFFF6F7FB);
         int y = 50;
         if (screens.isEmpty()) {
-            g.drawCenteredString(font, Component.translatable("screen.videoplayer_immersiveviewing.no_screen"), width / 2, y, 0xFF8A96A8);
+            g.drawCenteredString(font, Component.translatable("screen.immersive_viewing.no_screen"), width / 2, y, 0xFF8A96A8);
             return;
         }
         int w = Math.min(280, width - 40);

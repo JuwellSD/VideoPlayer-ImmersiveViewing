@@ -22,7 +22,7 @@ public class ClientConfigScreen extends Screen {
     private int doneX, doneY, doneW, doneH;
 
     public ClientConfigScreen(Screen parent) {
-        super(Component.translatable("gui.videoplayer_immersiveviewing.config.title"));
+        super(Component.translatable("gui.immersive_viewing.config.title"));
         this.parent = parent;
     }
 
@@ -40,7 +40,7 @@ public class ClientConfigScreen extends Screen {
         rowX = (width - rowW) / 2;
         rowH = 22;
         int sectionY = Math.max(36, height / 2 - 62);
-        g.drawString(font, Component.translatable("gui.videoplayer_immersiveviewing.config.debug.section"),
+        g.drawString(font, Component.translatable("gui.immersive_viewing.config.debug.section"),
                 rowX, sectionY, 0xFFFF5A5A, true);
         rowY = sectionY + 14;
         vrUiRowY = rowY + rowH + 8;
@@ -49,10 +49,10 @@ public class ClientConfigScreen extends Screen {
         boolean debug = cfg.debug;
         boolean hoverDebug = mouseX >= rowX && mouseX < rowX + rowW && mouseY >= rowY && mouseY < rowY + rowH;
         drawRow(g, rowX, rowY, rowW, hoverDebug, debug, true,
-                Component.translatable("gui.videoplayer_immersiveviewing.config.debug"));
+                Component.translatable("gui.immersive_viewing.config.debug"));
         boolean hoverVrUi = mouseX >= rowX && mouseX < rowX + rowW && mouseY >= vrUiRowY && mouseY < vrUiRowY + rowH;
         drawRow(g, rowX, vrUiRowY, rowW, hoverVrUi && debug, debug && cfg.debugVrUi, debug,
-                Component.translatable("gui.videoplayer_immersiveviewing.config.debug_vr_ui"));
+                Component.translatable("gui.immersive_viewing.config.debug_vr_ui"));
 
         doneW = 120;
         doneH = 20;
@@ -61,18 +61,18 @@ public class ClientConfigScreen extends Screen {
         boolean doneHover = mouseX >= doneX && mouseX < doneX + doneW && mouseY >= doneY && mouseY < doneY + doneH;
         g.fill(doneX, doneY, doneX + doneW, doneY + doneH, doneHover ? 0xFF2B3A55 : 0xFF1A2230);
         g.renderOutline(doneX, doneY, doneW, doneH, doneHover ? ACCENT : PANEL_BORDER);
-        g.drawCenteredString(font, Component.translatable("gui.videoplayer_immersiveviewing.config.done"),
+        g.drawCenteredString(font, Component.translatable("gui.immersive_viewing.config.done"),
                 doneX + doneW / 2, doneY + 6, doneHover ? ACCENT : TEXT);
 
         if (hoverDebug) {
             List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
-            lines.addAll(font.split(Component.translatable("gui.videoplayer_immersiveviewing.config.debug.desc"), 220));
-            lines.addAll(font.split(Component.translatable("gui.videoplayer_immersiveviewing.config.debug.warn")
+            lines.addAll(font.split(Component.translatable("gui.immersive_viewing.config.debug.desc"), 220));
+            lines.addAll(font.split(Component.translatable("gui.immersive_viewing.config.debug.warn")
                     .withStyle(ChatFormatting.RED), 220));
             if (!lines.isEmpty()) setTooltipForNextRenderPass(lines);
         } else if (hoverVrUi) {
             List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
-            lines.addAll(font.split(Component.translatable("gui.videoplayer_immersiveviewing.config.debug_vr_ui.desc"), 220));
+            lines.addAll(font.split(Component.translatable("gui.immersive_viewing.config.debug_vr_ui.desc"), 220));
             if (!lines.isEmpty()) setTooltipForNextRenderPass(lines);
         }
     }
@@ -82,8 +82,8 @@ public class ClientConfigScreen extends Screen {
         g.renderOutline(x, y, w, rowH, hover ? ACCENT : PANEL_BORDER);
         g.drawString(font, label, x + 8, y + 7, enabled ? TEXT : LOCKED, true);
         Component state = Component.translatable(on
-                ? "gui.videoplayer_immersiveviewing.shortcut.on"
-                : "gui.videoplayer_immersiveviewing.shortcut.off");
+                ? "gui.immersive_viewing.shortcut.on"
+                : "gui.immersive_viewing.shortcut.off");
         g.drawString(font, state, x + w - 8 - font.width(state), y + 7,
                 enabled ? (on ? ACCENT : TEXT_DIM) : LOCKED, true);
     }

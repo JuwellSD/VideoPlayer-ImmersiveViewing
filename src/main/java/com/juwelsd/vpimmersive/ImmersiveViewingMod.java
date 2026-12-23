@@ -14,7 +14,7 @@ import org.slf4j.Logger;
 
 @Mod(ImmersiveViewingMod.MOD_ID)
 public final class ImmersiveViewingMod {
-    public static final String MOD_ID = "videoplayer_immersiveviewing";
+    public static final String MOD_ID = "immersive_viewing";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public ImmersiveViewingMod(IEventBus modBus, ModContainer container) {

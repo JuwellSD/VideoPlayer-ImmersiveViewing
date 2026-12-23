@@ -78,12 +78,41 @@ public final class ClientConfig {
     }
 
     private static Path path() {
-        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("videoplayer_immersiveviewing.json");
+        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("immersive_viewing.json");
+    }
+
+    /**
+     * The mod namespace was shortened; migrate a previous config file that still contains our
+     * unique settings keys (e.g. vrSoftDelay + vrFixedPoses) to the new filename, without
+     * hard-coding the old namespace string.
+     */
+    private static void migrateLegacyConfig(Path newPath) {
+        try {
+            Path dir = newPath.getParent();
+            if (dir == null || !Files.isDirectory(dir) || Files.exists(newPath)) return;
+            try (var stream = Files.list(dir)) {
+                for (Path candidate : stream.toList()) {
+                    if (candidate.equals(newPath) || !Files.isRegularFile(candidate)
+                            || !candidate.getFileName().toString().endsWith(".json")) continue;
+                    try {
+                        String text = Files.readString(candidate);
+                        if (text.contains("\"vrSoftDelay\"") && text.contains("\"vrFixedPoses\"")
+                                && text.contains("\"chatLatestCount\"")) {
+                            Files.writeString(newPath, text);
+                            return;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private static ClientConfig load() {
         try {
             Path p = path();
+            if (!Files.exists(p)) migrateLegacyConfig(p);
             if (Files.exists(p)) {
                 ClientConfig c = GSON.fromJson(Files.readString(p), ClientConfig.class);
                 if (c != null) {

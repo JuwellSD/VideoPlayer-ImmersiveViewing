@@ -191,12 +191,12 @@ public final class ClientEvents {
         }
         ClientVideoArea area = ScreenLookup.areaAt(local);
         if (area == null) {
-            local.displayClientMessage(Component.translatable("message.videoplayer_immersiveviewing.not_in_area").withStyle(ChatFormatting.YELLOW), true);
+            local.displayClientMessage(Component.translatable("message.immersive_viewing.not_in_area").withStyle(ChatFormatting.YELLOW), true);
             return true;
         }
         List<ClientVideoScreen> screens = ScreenLookup.screensIn(area);
         if (screens.isEmpty()) {
-            local.displayClientMessage(Component.translatable("screen.videoplayer_immersiveviewing.no_screen").withStyle(ChatFormatting.YELLOW), true);
+            local.displayClientMessage(Component.translatable("screen.immersive_viewing.no_screen").withStyle(ChatFormatting.YELLOW), true);
             return true;
         }
         if (screens.size() == 1) {
@@ -235,7 +235,7 @@ public final class ClientEvents {
             // Second line under the vanilla name tag: one blank gap, then 75% size text.
             pose.translate(0f, 10.5f, 0f);
             pose.scale(0.75f, 0.75f, 1f);
-            Component text = Component.translatable("entity.videoplayer_immersiveviewing.watching").withStyle(ChatFormatting.YELLOW);
+            Component text = Component.translatable("entity.immersive_viewing.watching").withStyle(ChatFormatting.YELLOW);
             Font font = event.getEntityRenderer().getFont();
             float x = -font.width(text) / 2f;
             int bg = ((int) (mc.options.getBackgroundOpacity(0.25f) * 255f)) << 24;

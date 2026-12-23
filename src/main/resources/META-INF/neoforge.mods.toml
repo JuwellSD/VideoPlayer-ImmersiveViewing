@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="GPL-3.0"
 
 [[mods]]
-modId="videoplayer_immersiveviewing"
+modId="immersive_viewing"
 version="${version}"
 displayName="Immersive Viewing"
 authors="JuwellSD"
@@ -12,37 +12,37 @@ Immersive Viewing addon for VideoPlayer: watch a VideoPlayer screen fullscreen w
 '''
 
 [[mixins]]
-config="videoplayer_immersiveviewing.mixins.json"
+config="immersive_viewing.mixins.json"
 
-[[dependencies.videoplayer_immersiveviewing]]
+[[dependencies.immersive_viewing]]
 modId="neoforge"
 type="required"
 versionRange="[21.1,)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.videoplayer_immersiveviewing]]
+[[dependencies.immersive_viewing]]
 modId="minecraft"
 type="required"
 versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.videoplayer_immersiveviewing]]
+[[dependencies.immersive_viewing]]
 modId="videoplayer"
 type="required"
 versionRange="[2.0.4,)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.videoplayer_immersiveviewing]]
+[[dependencies.immersive_viewing]]
 modId="curios"
 type="optional"
 versionRange="[9.0.0,)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.videoplayer_immersiveviewing]]
+[[dependencies.immersive_viewing]]
 modId="vivecraft"
 type="optional"
 versionRange="[1.2.0,)"

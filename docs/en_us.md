@@ -11,7 +11,7 @@ The mod is designed to elevate vanilla VideoPlayer screens into a fullscreen / V
 | Item | Value |
 | --- | --- |
 | Mod name | Immersive Viewing |
-| Mod ID | `videoplayer_immersiveviewing` |
+| Mod ID | `immersive_viewing` |
 | Author | JuwellSD |
 | Supported versions | Minecraft 1.21.1 / NeoForge 21.1+ / Java 21 |
 | Required dependency | [VideoPlayer](https://modrinth.com/mod/videoplayer) 2.0.4+ ([MCMod](https://www.mcmod.cn/class/20565.html)) |
