@@ -68,7 +68,7 @@ The viewer is made of **the video frame + top bar + bottom bar + panels**, using
 
 | Position | Element | Description |
 | --- | --- | --- |
-| Left | **Global Lock** | Locked by default every time you enter. While locked, actions affecting other players are disabled: progress dragging, force skip, screen quality limit, video type (global), display surface (global). Hold Q for 2 seconds to unlock; tap Q while unlocked to lock again. |
+| Left | **Global Lock** | Locked by default every time you enter. While locked, actions affecting other players are disabled: progress dragging, force skip, screen quality limit, video type (global), display surface (global), screen fit (global). Hold Q for 2 seconds to unlock; tap Q while unlocked to lock again. |
 | Left of switcher | **Message Display** | Opens chat display settings (see "Message Display" below); shortcut **T**. |
 | Center | **Screen Switcher** | Lists interactable screens in the current viewing area. Switching screens resets the global lock; local preferences are remembered per screen. |
 | Right of switcher | **Pause Client Video** | Pauses only this client's video decoding; server playback and other players are unaffected. Resuming automatically re-syncs to the global progress. Shortcut **Space**. |
@@ -88,7 +88,7 @@ From left to right:
 8. **Playback Control**: Sync Progress, Vote Skip, Force Skip.
 9. **Video Type**: 2D / 3D. You can set a local override, follow the global value, or change the screen's global value (global options are subject to the global lock).
 10. **Display Surface**: Flat / 360 Sphere (360 requires the screen to have a sphere preset configured; changes the screen's global setting and is subject to the global lock).
-11. **Screen Fit**: Stretch / Auto Aspect (local only, remembered per server + dimension + area + screen).
+11. **Screen Fit**: Stretch / Auto Aspect; local options and follow-global are remembered per server + dimension + area + screen, while global options change the screen setting (subject to the global lock).
 12. **Screen Audio Exclusive**: When enabled, if another screen is playing in the same viewing area, only the audio of the screen you are watching is played; restored on exit, screen switch, or turning the option off. Local only.
 13. **Play Queue**: Opens the current screen's play queue window (queue list, playing/up-next status, and a field to enter a video URL).
 14. **VR "Hide Specific UI"**: VR-only button, see the VR section.
@@ -97,8 +97,8 @@ From left to right:
 
 The global lock only restricts actions that affect other players; local options are never locked:
 
-- **Controlled by the global lock**: progress dragging, force skip, screen quality limit, video type (global), display surface (global).
-- **Not controlled by the global lock**: personal volume, brightness, quality (local options and follow-global), danmaku toggle, danmaku settings, CC subtitles, screen fit, screen audio exclusive, temporary observe, sync progress, vote skip, message display.
+- **Controlled by the global lock**: progress dragging, force skip, screen quality limit, video type (global), display surface (global), screen fit (global).
+- **Not controlled by the global lock**: personal volume, brightness, quality (local options and follow-global), danmaku toggle, danmaku settings, CC subtitles, screen fit (local options and follow-global), screen audio exclusive, temporary observe, sync progress, vote skip, message display.
 - Each action is also subject to VideoPlayer's existing permission system (`SYNC`, `VOTE_SKIP`, `FORCE_SKIP`, `UPDATE_SCREEN`, etc.); unavailable options are disabled.
 
 ### Temporary Observe
