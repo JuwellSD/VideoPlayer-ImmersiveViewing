@@ -1594,12 +1594,15 @@ public class ImmersiveScreenScreen extends Screen {
             // Danmaku uses the whole window as its canvas so the scroll path follows the player's
             // window/screen width instead of being clipped to a portrait/letterboxed video.
             drawDanmakuFullscreen(g, w, h);
-            // Keep one subtitle render: jumped up immediately with the bottom UI, then smoothly
-            // slides back down once the bottom UI has completely disappeared.
-            float shift = subtitleLift * Math.max(0f, (drawY + drawH) - (h - BOTTOM_BAR_H));
+            // Keep one subtitle render: anchored to the bottom of the PC window (not the video
+            // rectangle, so letterboxed videos don't get subtitles over the picture), keeping the
+            // original subtitle scale/wrap and bottom gap. It jumps up with the bottom UI and
+            // smoothly slides back down after the bottom UI has completely disappeared.
+            int subY = h - drawH;
+            float shift = subtitleLift * Math.min(BOTTOM_BAR_H, h);
             g.pose().pushPose();
             if (shift > 0f) g.pose().translate(0f, -shift, 0f);
-            ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, drawY, drawW, drawH);
+            ClientDanmakuRenderer.drawSubtitlePreview(g, target, drawX, subY, drawW, drawH);
             g.pose().popPose();
         } catch (Throwable ignored) {
         }
