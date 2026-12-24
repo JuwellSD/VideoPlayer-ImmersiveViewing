@@ -20,7 +20,7 @@
   "gui.immersive_viewing.quality": "画質",
   "gui.immersive_viewing.quality.local": "ローカル画質（自分のみ）",
   "gui.immersive_viewing.quality.hint1": "一部プラットフォームの画質はプラットフォームのアカウントにログインすると解除されます",
-  "gui.immersive_viewing.quality.hint2": "管理コマンド：/videoplayer boot",
+  "gui.immersive_viewing.quality.hint2": "ログインコマンド：/videoplayer boot",
   "gui.immersive_viewing.quality.screen": "画面画質制限（全員に影響）",
   "gui.immersive_viewing.danmaku": "弾幕オン/オフ",
   "gui.immersive_viewing.danmaku_settings": "弾幕設定",
@@ -71,7 +71,7 @@
   "gui.immersive_viewing.subtitle_loading": "字幕を読み込み中…",
   "gui.immersive_viewing.subtitle_login_maybe": "一部のプラットフォームでは、字幕を有効にするにはプラットフォームのアカウントにログインが必要な場合があります",
   "gui.immersive_viewing.cc.hint1": "一部プラットフォームの字幕はプラットフォームのアカウントにログインすると有効になる場合があります",
-  "gui.immersive_viewing.cc.hint2": "管理コマンド：/videoplayer boot",
+  "gui.immersive_viewing.cc.hint2": "ログインコマンド：/videoplayer boot",
   "gui.immersive_viewing.denied": "権限がありません",
   "gui.immersive_viewing.vr.settings": "VR・フローティング画面設定",
   "gui.immersive_viewing.vr.hand_title": "イマーシブ観賞",
@@ -169,5 +169,7 @@
   "gui.immersive_viewing.chat.length.normal": "通常表示",
   "gui.immersive_viewing.chat.length.1": "最新1件のみ表示",
   "gui.immersive_viewing.chat.length.2": "最新2件のみ表示",
-  "gui.immersive_viewing.chat.length.3": "最新3件のみ表示"
+  "gui.immersive_viewing.chat.length.3": "最新3件のみ表示",
+  "gui.immersive_viewing.quality.privacy": "ログイン後のデータはあなたのPCにのみ保存され、高画質動画の視聴に使用されます。サーバーや他の人があなたのアカウントを使用・取得することはありません",
+  "gui.immersive_viewing.cc.privacy": "ログイン後のデータはあなたのPCにのみ保存され、字幕の有効化に使用されます。サーバーや他の人があなたのアカウントを使用・取得することはありません"
 }

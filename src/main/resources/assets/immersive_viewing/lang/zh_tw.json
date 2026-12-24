@@ -20,7 +20,7 @@
   "gui.immersive_viewing.quality": "清晰度",
   "gui.immersive_viewing.quality.local": "本機清晰度（僅自己）",
   "gui.immersive_viewing.quality.hint1": "部分平台的清晰度需登入平台帳號解鎖",
-  "gui.immersive_viewing.quality.hint2": "管理指令：/videoplayer boot",
+  "gui.immersive_viewing.quality.hint2": "登入指令：/videoplayer boot",
   "gui.immersive_viewing.quality.screen": "螢幕清晰度限制（影響所有人）",
   "gui.immersive_viewing.danmaku": "彈幕開關",
   "gui.immersive_viewing.danmaku_settings": "彈幕設定",
@@ -71,7 +71,7 @@
   "gui.immersive_viewing.subtitle_loading": "正在載入字幕…",
   "gui.immersive_viewing.subtitle_login_maybe": "部分平台可能需登入平台帳號啟動字幕",
   "gui.immersive_viewing.cc.hint1": "部分平台的字幕可能需登入平台帳號啟動",
-  "gui.immersive_viewing.cc.hint2": "管理指令：/videoplayer boot",
+  "gui.immersive_viewing.cc.hint2": "登入指令：/videoplayer boot",
   "gui.immersive_viewing.denied": "權限不足",
   "gui.immersive_viewing.vr.settings": "VR 與懸浮螢幕設定",
   "gui.immersive_viewing.vr.hand_title": "沉浸式觀影",
@@ -169,5 +169,7 @@
   "gui.immersive_viewing.chat.length.normal": "正常展示訊息",
   "gui.immersive_viewing.chat.length.1": "僅展示最新1條訊息",
   "gui.immersive_viewing.chat.length.2": "僅展示最新2條訊息",
-  "gui.immersive_viewing.chat.length.3": "僅展示最新3條訊息"
+  "gui.immersive_viewing.chat.length.3": "僅展示最新3條訊息",
+  "gui.immersive_viewing.quality.privacy": "登入後的資料僅保存在你的電腦供你觀看高清影片，伺服器與他人不會使用與取得你的帳號",
+  "gui.immersive_viewing.cc.privacy": "登入後的資料僅保存在你的電腦供你開啟字幕，伺服器與他人不會使用與取得你的帳號"
 }

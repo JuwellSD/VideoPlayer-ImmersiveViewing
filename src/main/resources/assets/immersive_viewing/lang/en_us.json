@@ -20,7 +20,7 @@
   "gui.immersive_viewing.quality": "Quality",
   "gui.immersive_viewing.quality.local": "Local Quality (only you)",
   "gui.immersive_viewing.quality.hint1": "Higher quality on some platforms requires signing in to the platform account",
-  "gui.immersive_viewing.quality.hint2": "Admin command: /videoplayer boot",
+  "gui.immersive_viewing.quality.hint2": "Login command: /videoplayer boot",
   "gui.immersive_viewing.quality.screen": "Screen Quality Limit (affects everyone)",
   "gui.immersive_viewing.danmaku": "Danmaku",
   "gui.immersive_viewing.danmaku_settings": "Danmaku Settings",
@@ -71,7 +71,7 @@
   "gui.immersive_viewing.subtitle_loading": "Loading subtitles...",
   "gui.immersive_viewing.subtitle_login_maybe": "Some platforms may require signing in to the platform account to activate subtitles",
   "gui.immersive_viewing.cc.hint1": "Subtitles on some platforms may require signing in to the platform account to activate",
-  "gui.immersive_viewing.cc.hint2": "Admin command: /videoplayer boot",
+  "gui.immersive_viewing.cc.hint2": "Login command: /videoplayer boot",
   "gui.immersive_viewing.denied": "Permission denied",
   "gui.immersive_viewing.vr.settings": "VR & Floating Screen Settings",
   "gui.immersive_viewing.vr.hand_title": "Immersive Viewing",
@@ -169,5 +169,7 @@
   "gui.immersive_viewing.chat.length.normal": "Normal display",
   "gui.immersive_viewing.chat.length.1": "Latest 1 message only",
   "gui.immersive_viewing.chat.length.2": "Latest 2 messages only",
-  "gui.immersive_viewing.chat.length.3": "Latest 3 messages only"
+  "gui.immersive_viewing.chat.length.3": "Latest 3 messages only",
+  "gui.immersive_viewing.quality.privacy": "Login data is stored only on your computer for watching HD videos; the server and others will not use or obtain your account",
+  "gui.immersive_viewing.cc.privacy": "Login data is stored only on your computer for enabling subtitles; the server and others will not use or obtain your account"
 }

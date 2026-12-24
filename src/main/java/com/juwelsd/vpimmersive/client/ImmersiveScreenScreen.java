@@ -2144,9 +2144,11 @@ public class ImmersiveScreenScreen extends Screen {
             } else if (id.equals("quality")) {
                 addTooltipLine(Component.translatable("gui.immersive_viewing.quality.hint1"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.immersive_viewing.quality.hint2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.quality.privacy"), ChatFormatting.YELLOW);
             } else if (id.equals("cc")) {
                 addTooltipLine(Component.translatable("gui.immersive_viewing.cc.hint1"), ChatFormatting.WHITE);
                 addTooltipLine(Component.translatable("gui.immersive_viewing.cc.hint2"), ChatFormatting.WHITE);
+                addTooltipLine(Component.translatable("gui.immersive_viewing.cc.privacy"), ChatFormatting.YELLOW);
             } else if (id.equals("video_type")) {
                 addTooltipLine(Component.translatable("gui.immersive_viewing.video_type.hint"), ChatFormatting.WHITE);
             } else if (id.equals("vr_settings")) {
