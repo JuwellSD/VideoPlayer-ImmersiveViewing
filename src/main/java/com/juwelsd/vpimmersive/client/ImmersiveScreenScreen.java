@@ -2812,8 +2812,11 @@ public class ImmersiveScreenScreen extends Screen {
 
     private List<VideoInfo> currentQueue() {
         List<VideoInfo> out = new ArrayList<>();
-        if (target == null || target.infos == null) return out;
-        for (VideoInfo info : target.infos) {
+        if (target == null) return out;
+        ClientVideoScreen source = target.getScreen();
+        if (source == null) source = target;
+        if (source.infos == null) return out;
+        for (VideoInfo info : source.infos) {
             if (info != null) out.add(info);
         }
         return out;
@@ -3280,7 +3283,10 @@ public class ImmersiveScreenScreen extends Screen {
                 }
                 closePopupIfNotVrStyle();
                 if (idx == 0) {
-                    if (target != null && canScreen(VideoPermissionAction.SYNC)) ClientPacketHandler.sync(target);
+                    if (target != null && canScreen(VideoPermissionAction.SYNC)) {
+                        ClientVideoScreen playback = target.getScreen();
+                        ClientPacketHandler.sync(playback != null ? playback : target);
+                    }
                 } else if (idx == 1) {
                     if (target != null && canScreen(VideoPermissionAction.VOTE_SKIP)) ClientPacketHandler.skip(target, false);
                 } else if (idx == 2) {
