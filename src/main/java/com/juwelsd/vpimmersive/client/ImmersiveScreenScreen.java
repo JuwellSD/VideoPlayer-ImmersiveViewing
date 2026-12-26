@@ -3284,8 +3284,8 @@ public class ImmersiveScreenScreen extends Screen {
                 closePopupIfNotVrStyle();
                 if (idx == 0) {
                     if (target != null && canScreen(VideoPermissionAction.SYNC)) {
-                        ClientVideoScreen playback = target.getScreen();
-                        ClientPacketHandler.sync(playback != null ? playback : target);
+                        ClientVideoScreen syncScreen = target.getScreen();
+                        ClientPacketHandler.sync(syncScreen != null ? syncScreen : target);
                     }
                 } else if (idx == 1) {
                     if (target != null && canScreen(VideoPermissionAction.VOTE_SKIP)) ClientPacketHandler.skip(target, false);
